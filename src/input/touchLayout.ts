@@ -23,6 +23,8 @@ export interface TouchButtonSpec {
   size: number;
   /** Solo per la striscia: larghezza (l'altezza è `size`). */
   width?: number;
+  /** Solo per la striscia: da trascinare in verticale (larghezza = spessore, `size` = lunghezza). */
+  vertical?: boolean;
 }
 
 export interface Insets {
@@ -95,7 +97,8 @@ export const STRIP_MAX = 340;
  * pulsante SMASH.
  *
  * - 1 giocatore: striscia sotto il pollice sinistro, SMASH sotto il destro.
- * - 2 giocatori: una colonna per lato, SMASH sopra e striscia sotto.
+ * - 2 giocatori: striscia verticale sul bordo di ogni lato e SMASH accanto,
+ *   verso il centro (i gatti stanno a sinistra e a destra).
  *
  * Stesse distanze dai bordi e dagli angoli dei pulsanti di Pappa.
  */
@@ -134,32 +137,39 @@ export function stripLayout(
     ];
   }
 
-  const width = Math.round(Math.min(STRIP_MAX * 0.8, Math.max(STRIP_MIN * 0.85, viewW * 0.2)));
-  const column = dash + gap + stripH;
-  const top = usableTop + usableH * 0.55 - column / 2;
-  const dashY = top + dash / 2;
-  const stripY = top + dash + gap + stripH / 2;
+  // Due giocatori: seduti ai lati corti, con il gatto a sinistra e a destra.
+  // Striscia verticale lungo il bordo (il dito in alto = cuscino in alto) e
+  // SMASH accanto, verso il centro. Lunghezza contenuta: restano liberi gli
+  // angoli dei pannelli dei punti.
+  const length = Math.round(usableH * 0.56);
+  const thick = stripH;
+  const cy = usableTop + usableH * 0.5;
   const [a, b] = humans;
+  // Striscia sul bordo, SMASH accanto verso il centro: da sinistra a destra
+  // striscia, SMASH ... SMASH, striscia.
+  const innerOffset = thick + gap + dash / 2;
   return [
-    { player: a, action: 'dash', side: 'left', cx: leftEdge + dash / 2, cy: dashY, size: dash },
     {
       player: a,
       action: 'move',
       side: 'left',
-      cx: leftEdge + width / 2,
-      cy: stripY,
-      size: stripH,
-      width,
+      cx: leftEdge + thick / 2,
+      cy,
+      size: length,
+      width: thick,
+      vertical: true,
     },
-    { player: b, action: 'dash', side: 'right', cx: rightEdge - dash / 2, cy: dashY, size: dash },
+    { player: a, action: 'dash', side: 'left', cx: leftEdge + innerOffset, cy, size: dash },
+    { player: b, action: 'dash', side: 'right', cx: rightEdge - innerOffset, cy, size: dash },
     {
       player: b,
       action: 'move',
       side: 'right',
-      cx: rightEdge - width / 2,
-      cy: stripY,
-      size: stripH,
-      width,
+      cx: rightEdge - thick / 2,
+      cy,
+      size: length,
+      width: thick,
+      vertical: true,
     },
   ];
 }

@@ -81,6 +81,15 @@ describe('Scaccia la palla: lati', () => {
     expect(assignSides(['cpu', 'cpu', 'cpu', 'cpu'])).toEqual([0, 2, 3, 1]);
     expect(new Set(assignSides(['human', 'human', 'human', 'human'])).size).toBe(4);
   });
+
+  it('sul touch con 2 umani: il primo a sinistra, il secondo a destra', () => {
+    expect(assignSides(['human', 'human', 'cpu', 'cpu'], true)).toEqual([3, 1, 0, 2]);
+    expect(assignSides(['cpu', 'human', 'cpu', 'human'], true)).toEqual([0, 3, 2, 1]);
+  });
+
+  it('sul touch con 1 umano: in basso come sempre', () => {
+    expect(assignSides(['human', 'cpu', 'cpu', 'cpu'], true)).toEqual([0, 2, 3, 1]);
+  });
 });
 
 describe('Scaccia la palla: palline', () => {

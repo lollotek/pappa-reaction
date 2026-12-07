@@ -49,6 +49,8 @@ export interface SessionRequest {
   /** false = demo dietro al menu (niente HUD, nessun umano). */
   showHud: boolean;
   screenEffects: boolean;
+  /** Partita con i comandi touch (dispositivo appoggiato): i giochi possono sistemare i lati di conseguenza. */
+  touch?: boolean;
   seed?: number;
 }
 

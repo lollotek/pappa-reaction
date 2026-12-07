@@ -44,12 +44,20 @@ export const SIDE_TANGENT: Record<Side, Vec> = {
 const HUMAN_SIDES: readonly Side[] = [0, 2, 3, 1];
 
 /**
- * Lato di ogni gatto: gli umani (nell'ordine degli slot) in basso, in alto,
- * a sinistra e a destra; le CPU nei lati rimasti.
+ * Con due o più umani sul touch (dispositivo appoggiato tra due persone sedute
+ * ai lati corti): il primo a sinistra, il secondo a destra.
  */
-export function assignSides(players: readonly Controller[]): Side[] {
+const TOUCH_HUMAN_SIDES: readonly Side[] = [3, 1, 0, 2];
+
+/**
+ * Lato di ogni gatto: gli umani (nell'ordine degli slot) in basso, in alto,
+ * a sinistra e a destra; le CPU nei lati rimasti. Sul touch con 2 umani i
+ * primi due stanno a sinistra e a destra.
+ */
+export function assignSides(players: readonly Controller[], touch = false): Side[] {
   const sides: Side[] = new Array<Side>(players.length);
-  const free = [...HUMAN_SIDES];
+  const humans = players.filter((c) => c === 'human').length;
+  const free = [...(touch && humans >= 2 ? TOUCH_HUMAN_SIDES : HUMAN_SIDES)];
   players.forEach((c, i) => {
     if (c === 'human') sides[i] = free.shift()!;
   });

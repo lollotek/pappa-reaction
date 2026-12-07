@@ -65,18 +65,20 @@ export function scacciaGame(scene: ScacciaScene): GameDef<ScacciaSession> {
     rulesTouchHtml: `
   <p><b>Su telefono e tablet.</b> Tieni il dispositivo in orizzontale. Trascina il dito sulla
     striscia: il cuscino segue il dito. SMASH è il pulsante tondo. Da soli: striscia a sinistra,
-    SMASH a destra; in due: ognuno ha striscia e SMASH sul suo lato.
+    SMASH a destra; in due: appoggia il dispositivo tra voi, ognuno sta dietro al suo gatto
+    (uno a sinistra, l'altro a destra) con la striscia verticale sul bordo e SMASH accanto, verso il centro.
     Per la pausa tieni premuto il pulsante in alto al centro.</p>`,
 
     touchControlsHtml: `
 <p class="menu-text">Si gioca con la <b>striscia</b> da trascinare (il cuscino segue il dito) e il
   pulsante <b>SMASH</b>, in orizzontale. Da soli: striscia sotto il pollice sinistro, SMASH sotto il
-  destro. In due: striscia e SMASH su ogni lato.</p>`,
+  destro. In due: gatti a sinistra e a destra, ognuno con la striscia verticale sul suo bordo e SMASH accanto, verso il centro.
+  </p>`,
 
     touchHumansHtml: (tags) =>
       tags.length === 1
         ? `<p class="menu-keys">${tags[0]} striscia a sinistra · SMASH a destra</p>`
-        : `<p class="menu-keys">${tags[0]} comandi a sinistra (in basso) · ${tags[1]} a destra (in alto)</p>
+        : `<p class="menu-keys">${tags[0]} comandi e gatto a sinistra · ${tags[1]} a destra</p>
       <p class="menu-text">Al massimo 2 giocatori con i comandi touch.</p>`,
   };
 }

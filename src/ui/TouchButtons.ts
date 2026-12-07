@@ -113,13 +113,15 @@ export class TouchButtons {
   private create(spec: TouchButtonSpec): ButtonEl {
     const slot = this.slots[spec.player];
     const el = document.createElement('div');
-    el.className = `touch-btn touch-${spec.action}`;
+    el.className = `touch-btn touch-${spec.action}${spec.vertical ? ' vertical' : ''}`;
     el.style.setProperty('--badge', slot.badgeColor);
     el.innerHTML =
       spec.action === 'dash'
         ? `<span class="touch-label">${this.dashLabel}</span><span class="touch-name">${slot.name}</span>`
         : spec.action === 'move'
-          ? '<span class="touch-knob"></span><span class="touch-label">◀ trascina ▶</span>'
+          ? spec.vertical
+            ? '<span class="touch-knob"></span><span class="touch-label arrow-top">▲</span><span class="touch-label arrow-bottom">▼</span>'
+            : '<span class="touch-knob"></span><span class="touch-label">◀ trascina ▶</span>'
           : spec.action === 'stick'
             ? '<span class="touch-knob"></span>'
             : '<span class="touch-label">FINTA</span>';
@@ -153,8 +155,14 @@ export class TouchButtons {
       }
       if (b.spec.action !== 'move') return;
       const r = el.getBoundingClientRect();
-      b.value = Math.min(1, Math.max(0, (e.clientX - r.left) / Math.max(1, r.width)));
-      if (b.knob) b.knob.style.left = `${b.value * 100}%`;
+      // Verticale: 0 = in alto, 1 = in basso (come la tangente dei lati sinistro e destro).
+      b.value = b.spec.vertical
+        ? Math.min(1, Math.max(0, (e.clientY - r.top) / Math.max(1, r.height)))
+        : Math.min(1, Math.max(0, (e.clientX - r.left) / Math.max(1, r.width)));
+      if (b.knob) {
+        if (b.spec.vertical) b.knob.style.top = `${b.value * 100}%`;
+        else b.knob.style.left = `${b.value * 100}%`;
+      }
     };
 
     el.addEventListener('pointerdown', (e) => {
@@ -194,7 +202,7 @@ export class TouchButtons {
     el.style.top = `${s.cy - s.size / 2}px`;
     el.style.width = `${w}px`;
     el.style.height = `${s.size}px`;
-    el.style.fontSize = `${Math.round(s.size * (s.width ? 0.2 : 0.17))}px`;
+    el.style.fontSize = `${Math.round((s.vertical ? w : s.size) * (s.width ? 0.2 : 0.17))}px`;
   }
 }
 

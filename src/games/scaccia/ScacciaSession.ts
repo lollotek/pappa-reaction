@@ -44,7 +44,7 @@ export class ScacciaSession implements GameSession {
     private readonly request: SessionRequest,
     realNow: number,
   ) {
-    this.sides = assignSides(request.players);
+    this.sides = assignSides(request.players, request.touch === true);
     this.hud = request.showHud
       ? new ScacciaHud(
           deps.container,

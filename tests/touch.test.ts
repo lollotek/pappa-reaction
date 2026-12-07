@@ -12,6 +12,7 @@ import {
   DASH_MIN,
   MIN_GAP,
   MIN_SIDE_MARGIN,
+  stripLayout,
   touchLayout,
   type TouchButtonSpec,
 } from '../src/input/touchLayout';
@@ -84,6 +85,58 @@ describe('touchLayout', () => {
     expect(notch[0].cx).toBe(plain[0].cx + 44);
     expect(notch[2].cx).toBe(plain[2].cx - 44);
   });
+});
+
+describe('stripLayout (Scaccia la palla)', () => {
+  it('1 giocatore: striscia orizzontale a sinistra, SMASH a destra', () => {
+    const [move, dash] = stripLayout(844, 390, [0]);
+    expect(move).toMatchObject({ action: 'move', side: 'left' });
+    expect(move.vertical).toBeUndefined();
+    expect(dash).toMatchObject({ action: 'dash', side: 'right' });
+  });
+
+  it('2 giocatori: striscia verticale sul bordo e SMASH accanto verso il centro', () => {
+    const b = stripLayout(844, 390, [0, 1]);
+    const [aMove, aDash, bDash, bMove] = b;
+    expect(b.map((x) => `${x.player}${x.action}${x.side}`)).toEqual([
+      '0moveleft',
+      '0dashleft',
+      '1dashright',
+      '1moveright',
+    ]);
+    expect(aMove.vertical).toBe(true);
+    expect(bMove.vertical).toBe(true);
+    expect(aMove.size).toBeGreaterThan(aMove.width!);
+    // Da sinistra a destra: striscia, SMASH ... SMASH, striscia.
+    expect(aMove.cx).toBeLessThan(aDash.cx);
+    expect(bDash.cx).toBeLessThan(bMove.cx);
+  });
+
+  for (const [w, h] of SCREENS) {
+    it(`${w}×${h}, 2 giocatori: dentro lo schermo, liberi gli angoli dei punti, senza sovrapposizioni`, () => {
+      const buttons = stripLayout(w, h, [0, 1]);
+      const box = (s: TouchButtonSpec) => {
+        const bw = s.width ?? s.size;
+        return { l: s.cx - bw / 2, r: s.cx + bw / 2, t: s.cy - s.size / 2, b: s.cy + s.size / 2 };
+      };
+      for (const s of buttons) {
+        const r = box(s);
+        expect(r.l).toBeGreaterThanOrEqual(MIN_SIDE_MARGIN);
+        expect(r.r).toBeLessThanOrEqual(w - MIN_SIDE_MARGIN);
+        expect(r.t).toBeGreaterThan(h * 0.15);
+        expect(r.b).toBeLessThan(h * 0.85);
+      }
+      for (const [i, j] of [
+        [0, 1],
+        [2, 3],
+      ]) {
+        const a = box(buttons[i]);
+        const c = box(buttons[j]);
+        const gapX = Math.max(a.l, c.l) - Math.min(a.r, c.r);
+        expect(gapX).toBeGreaterThanOrEqual(MIN_GAP);
+      }
+    });
+  }
 });
 
 describe('touchMode', () => {

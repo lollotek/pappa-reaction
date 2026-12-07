@@ -342,6 +342,7 @@ export class App<S extends GameSession = GameSession> {
         settings: s,
         screenEffects: s.screenEffects,
         showHud: true,
+        touch: this.touchMode,
         ...overrides,
       },
       performance.now(),

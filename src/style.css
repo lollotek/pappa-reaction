@@ -754,6 +754,36 @@ body.touch-mode .touch-only {
   left: 50% !important;
   opacity: 0.6;
 }
+/* Striscia verticale (due giocatori): il pomello scorre su e giù. */
+.touch-move.vertical {
+  justify-content: center;
+  padding-bottom: 0;
+}
+/* Le frecce stanno agli estremi della striscia. */
+.touch-move.vertical .touch-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 1.3em;
+  line-height: 1;
+}
+.touch-move.vertical .arrow-top {
+  top: 8px;
+}
+.touch-move.vertical .arrow-bottom {
+  bottom: 8px;
+}
+.touch-move.vertical .touch-knob {
+  width: 76%;
+  height: auto;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+}
+.touch-move.vertical:not(.held) .touch-knob {
+  left: 50% !important;
+  top: 50% !important;
+}
 .hud-round.hurry {
   color: #ff6b5a;
 }
