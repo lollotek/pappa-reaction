@@ -1,6 +1,6 @@
 import type { AudioOut } from '../audio/AudioEngine';
 import type { PlayerSlot } from '../config/controls';
-import type { Controller, KeyAction, Settings } from '../config/settings';
+import type { Controller, KeyAction, KeyPair, Settings } from '../config/settings';
 import type { Difficulty } from '../config/tuning';
 import type { GameId } from '../games/registry';
 import type { FrameInput } from '../input/InputSource';
@@ -86,4 +86,6 @@ export interface GameDef<S extends GameSession = GameSession> {
   touchHumansHtml(tags: readonly string[]): string;
   /** Etichetta breve di posizione/lato nel menu Nuova partita (es. "Basso", "SX"). */
   playerHint?(players: readonly Controller[], touch: boolean, index: number): string | null;
+  /** Tasti predefiniti propri del gioco per "Ripristina predefiniti" (se diversi da quelli globali). */
+  defaultKeys?(): KeyPair[];
 }

@@ -343,17 +343,19 @@ describe('comandi touch e impostazioni', () => {
     expect(loadSettings(kv, playerSlots).lapCount).toBe(9);
   });
 
-  it('i tasti su/giù di Corsa pazza sono liberi e non doppi', () => {
+  it('i tasti di Corsa pazza usano WASD / TFGH / IJKL / frecce, senza doppioni', () => {
     const keys = withCorsaKeys(defaultSettings(playerSlots).keys);
     const all = keys.flatMap((k) => Object.values(k)).filter(Boolean);
     expect(new Set(all).size).toBe(all.length);
+    expect(keys[0]).toMatchObject({ up: 'KeyW', left: 'KeyA', down: 'KeyS', right: 'KeyD', dash: 'Space' });
+    expect(keys[3]).toMatchObject({ up: 'ArrowUp', left: 'ArrowLeft', down: 'ArrowDown', right: 'ArrowRight' });
     for (const k of keys) {
       expect(k.up).not.toBe('');
       expect(k.down).not.toBe('');
     }
     // Chi li ha già assegnati a mano li tiene.
     const custom = defaultSettings(playerSlots).keys;
-    custom[0].up = 'KeyW';
-    expect(withCorsaKeys(custom)[0].up).toBe('KeyW');
+    custom[0].up = 'KeyE';
+    expect(withCorsaKeys(custom)[0].up).toBe('KeyE');
   });
 });

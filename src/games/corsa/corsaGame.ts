@@ -1,6 +1,7 @@
 import { LAP_OPTIONS } from '../../config/settings';
 import type { GameDef } from '../../game/GameDef';
 import { CorsaSession } from './CorsaSession';
+import { CORSA_DEFAULT_KEYS } from './keys';
 import type { CorsaScene } from './render/CorsaScene';
 import { corsaTuning } from './tuning';
 
@@ -68,5 +69,7 @@ export function corsaGame(scene: CorsaScene): GameDef<CorsaSession> {
         ? `<p class="menu-keys">${tags[0]} joystick a sinistra · CACCA a destra</p>`
         : `<p class="menu-keys">${tags[0]} comandi a sinistra · ${tags[1]} a destra</p>
       <p class="menu-text">Al massimo 2 giocatori con i comandi touch.</p>`,
+
+    defaultKeys: () => CORSA_DEFAULT_KEYS.map((k) => ({ ...k })),
   };
 }

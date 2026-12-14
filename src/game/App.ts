@@ -600,7 +600,10 @@ export class App<S extends GameSession = GameSession> {
       {
         kind: 'action',
         label: 'Ripristina predefiniti',
-        onSelect: () => this.update({ keys: defaultSettings(this.deps.slots).keys }),
+        onSelect: () =>
+          this.update({
+            keys: this.deps.game.defaultKeys?.() ?? defaultSettings(this.deps.slots).keys,
+          }),
       },
       { kind: 'action', label: 'Indietro', onSelect: () => this.showTitle() },
     );
