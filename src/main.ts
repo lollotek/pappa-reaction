@@ -2,7 +2,7 @@ import '@fontsource/fredoka/400.css';
 import '@fontsource/fredoka/700.css';
 import './style.css';
 import { playerSlots } from './config/controls';
-import { SEASON_PARAM, resolveSeason, setSeason } from './config/season';
+import { SEASON_PARAM, onSeasonChange, resolveSeason, setSeason } from './config/season';
 import { loadSettings, type KeyValueStore } from './config/settings';
 import { tuning } from './config/tuning';
 import { PLAYABLE_IDS } from './games/registry';
@@ -32,6 +32,8 @@ function boot(root: HTMLElement): void {
       pref: loadSettings(safeStorage(), playerSlots).theme,
     }),
   );
+  // Per lo stile delle pagine (hub, menu): `body.natale`.
+  onSeasonChange((s) => document.body.classList.toggle('natale', s === 'natale'));
 
   // Overlay di debug (fps, risoluzione, seed, fase): solo con `?debug`, poi F3 lo mostra/nasconde.
   const debugEl = document.getElementById('debug')!;

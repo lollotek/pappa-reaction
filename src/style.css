@@ -1523,3 +1523,32 @@ body.game-corsa.touch-mode .hud .hud-banner {
 .hub-game.ready {
   opacity: 1;
 }
+
+/*
+ * Natale (body.natale, dal 1/12 al 15/1 o forzato): neve sulle lettere del
+ * titolo dell'hub, auguri nel sottotitolo, cappuccio di neve su "Avvia".
+ */
+.hub-xmas {
+  display: none;
+}
+body.natale .hub-xmas {
+  display: inline;
+  color: #ff6b6b;
+}
+body.natale .hub-logo h1 {
+  text-shadow:
+    3px 0 #000,
+    -3px 0 #000,
+    0 3px #000,
+    0 -3px #000,
+    0 -7px #f4f7fb,
+    2px -6px #f4f7fb,
+    -2px -6px #f4f7fb,
+    0 6px #5a2f1c;
+}
+body.natale .hub-play button {
+  box-shadow:
+    inset 0 5px 0 #f4f7fb,
+    0 5px 0 #8a4f12,
+    0 0 0 3px rgba(255, 179, 71, 0.35);
+}

@@ -5,6 +5,8 @@ import { cardboardTexture } from '../games/graffio/render/textures';
 import { createToy } from '../games/scaccia/render/toys';
 import { CatModel, type CatPose } from '../render/CatModel';
 import { createBowlContents } from '../render/BowlContents';
+import { showInSeason } from '../render/christmas/seasonal';
+import { Snowfall } from '../render/christmas/snow';
 
 /** Distanza tra due oggetti vicini nello scorrimento (ne resta visibile uno solo). */
 const ITEM_SPACING = 4.4;
@@ -53,6 +55,8 @@ export class HubScene {
   private openedAt: number | null = null;
   private shakeAt = -Infinity;
   private shakeItem = -1;
+  /** Natale: fiocchi che scendono davanti al fondo nero. */
+  private readonly snow = new Snowfall({ minX: -14, maxX: 14, minZ: -6, maxZ: 3, top: 9 }, 220);
 
   constructor(games: readonly GameInfo[], slots: readonly PlayerSlot[]) {
     this.scene.background = new THREE.Color('#000');
@@ -69,6 +73,17 @@ export class HubScene {
     floor.rotation.x = -Math.PI / 2;
     floor.scale.set(1, 0.45, 1);
     this.stage.add(floor);
+    // Natale: la pedana è un cumulo di neve.
+    const snowFloor = new THREE.Mesh(
+      new THREE.CircleGeometry(4.9, 40),
+      new THREE.MeshLambertMaterial({ color: '#eef3fa' }),
+    );
+    snowFloor.rotation.x = -Math.PI / 2;
+    snowFloor.position.y = 0.005;
+    snowFloor.scale.set(1, 0.42, 1);
+    showInSeason(snowFloor, 'natale');
+    this.stage.add(snowFloor);
+    this.scene.add(this.snow.points);
 
     games.forEach((game, i) => {
       const group = new THREE.Group();
@@ -178,6 +193,7 @@ export class HubScene {
     this.lastNow = now;
     const k = 1 - Math.exp(-dt / 90);
     const open = this.openedAt === null ? 0 : Math.min(1, (now - this.openedAt) / OPEN_MS);
+    this.snow.update(now);
 
     this.scroll += (this.selected - this.scroll) * (1 - Math.exp(-dt / 110));
     this.items.forEach((item, i) => {

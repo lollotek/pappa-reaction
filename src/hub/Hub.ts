@@ -50,7 +50,11 @@ export class Hub {
     pixel.attachCamera(this.scene3d.camera);
     window.addEventListener('resize', () => this.scene3d.fit());
 
-    this.logo = el('div', 'hub-logo', '<h1>Priamo Stadium</h1><p>Scegli un gioco</p>');
+    this.logo = el(
+      'div',
+      'hub-logo',
+      '<h1>Priamo Stadium</h1><p><span class="hub-xmas">Buone feste! · </span>Scegli un gioco</p>',
+    );
     // A sinistra la vetrina 3D con le frecce, a destra nome, descrizione e Avvia.
     const nav = el(
       'div',
