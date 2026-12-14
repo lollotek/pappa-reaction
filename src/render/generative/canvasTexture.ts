@@ -87,47 +87,53 @@ export function floorTexture(): THREE.CanvasTexture {
 
 /** Parete del salotto: carta da parati, battiscopa, finestra e quadretti. */
 export function wallTexture(): THREE.CanvasTexture {
-  return makeCanvasTexture(256, 64, (p) => {
-    // Carta da parati a righe con motivo a puntini.
-    for (let x = 0; x < 256; x++) p.rect(x, 0, 1, 64, x % 12 < 6 ? '#c9b98f' : '#c2b086');
-    for (let y = 4; y < 54; y += 8) {
-      for (let x = (y / 8) % 2 ? 3 : 9; x < 256; x += 12) p.dot(x, y, '#ad9a6f');
-    }
-    // Battiscopa.
-    p.rect(0, 54, 256, 10, '#ece3d2');
-    p.rect(0, 54, 256, 1, '#fff8ea');
-    p.rect(0, 63, 256, 1, '#8f8471');
+  return makeCanvasTexture(WALL_W, WALL_H, paintWall);
+}
 
-    // Finestra con cielo e nuvole.
-    p.rect(98, 6, 60, 42, '#f4efe4');
-    p.rect(102, 10, 52, 34, '#8fc3e6');
-    p.rect(102, 10, 52, 8, '#7ab3db');
-    p.ellipse(116, 28, 8, 3, '#ffffff');
-    p.ellipse(122, 26, 6, 3, '#ffffff');
-    p.ellipse(142, 20, 6, 2, '#eef6fb');
-    p.rect(127, 10, 2, 34, '#f4efe4');
-    p.rect(102, 26, 52, 2, '#f4efe4');
-    p.rect(96, 47, 64, 3, '#e3d8c3');
-    // Tende.
-    p.rect(90, 4, 8, 46, '#b5563f');
-    p.rect(158, 4, 8, 46, '#b5563f');
-    for (let y = 4; y < 50; y += 3) {
-      p.dot(92, y, '#9a4533');
-      p.dot(161, y, '#9a4533');
-    }
+export const WALL_W = 256;
+export const WALL_H = 64;
 
-    // Quadretto con pesce.
-    p.rect(34, 14, 26, 20, '#6b4a2f');
-    p.rect(36, 16, 22, 16, '#e9f0ee');
-    p.ellipse(46, 24, 6, 3, '#e98a4f');
-    p.rect(52, 22, 3, 5, '#e98a4f');
-    p.dot(43, 23, '#222');
-    // Quadretto con zampina.
-    p.rect(196, 18, 20, 18, '#6b4a2f');
-    p.rect(198, 20, 16, 14, '#f3e6e8');
-    p.ellipse(206, 29, 3, 3, '#d98f96');
-    for (const dx of [-4, -1, 2, 5]) p.ellipse(205.5 + dx, 24, 1.3, 1.6, '#d98f96');
-  });
+/** Disegno della parete del salotto (anche base della versione natalizia). */
+export function paintWall(p: Painter): void {
+  // Carta da parati a righe con motivo a puntini.
+  for (let x = 0; x < 256; x++) p.rect(x, 0, 1, 64, x % 12 < 6 ? '#c9b98f' : '#c2b086');
+  for (let y = 4; y < 54; y += 8) {
+    for (let x = (y / 8) % 2 ? 3 : 9; x < 256; x += 12) p.dot(x, y, '#ad9a6f');
+  }
+  // Battiscopa.
+  p.rect(0, 54, 256, 10, '#ece3d2');
+  p.rect(0, 54, 256, 1, '#fff8ea');
+  p.rect(0, 63, 256, 1, '#8f8471');
+
+  // Finestra con cielo e nuvole.
+  p.rect(98, 6, 60, 42, '#f4efe4');
+  p.rect(102, 10, 52, 34, '#8fc3e6');
+  p.rect(102, 10, 52, 8, '#7ab3db');
+  p.ellipse(116, 28, 8, 3, '#ffffff');
+  p.ellipse(122, 26, 6, 3, '#ffffff');
+  p.ellipse(142, 20, 6, 2, '#eef6fb');
+  p.rect(127, 10, 2, 34, '#f4efe4');
+  p.rect(102, 26, 52, 2, '#f4efe4');
+  p.rect(96, 47, 64, 3, '#e3d8c3');
+  // Tende.
+  p.rect(90, 4, 8, 46, '#b5563f');
+  p.rect(158, 4, 8, 46, '#b5563f');
+  for (let y = 4; y < 50; y += 3) {
+    p.dot(92, y, '#9a4533');
+    p.dot(161, y, '#9a4533');
+  }
+
+  // Quadretto con pesce.
+  p.rect(34, 14, 26, 20, '#6b4a2f');
+  p.rect(36, 16, 22, 16, '#e9f0ee');
+  p.ellipse(46, 24, 6, 3, '#e98a4f');
+  p.rect(52, 22, 3, 5, '#e98a4f');
+  p.dot(43, 23, '#222');
+  // Quadretto con zampina.
+  p.rect(196, 18, 20, 18, '#6b4a2f');
+  p.rect(198, 20, 16, 14, '#f3e6e8');
+  p.ellipse(206, 29, 3, 3, '#d98f96');
+  for (const dx of [-4, -1, 2, 5]) p.ellipse(205.5 + dx, 24, 1.3, 1.6, '#d98f96');
 }
 
 /**

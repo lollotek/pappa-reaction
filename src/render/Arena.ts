@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { animateContent, createBowlContents } from './BowlContents';
+import { christmasTree, poinsettia, presents } from './christmas/decor';
+import { seasonalMap, showInSeason } from './christmas/seasonal';
+import { christmasWallTexture } from './christmas/textures';
 import {
   balconyWallTexture,
   dirtTexture,
@@ -149,10 +152,9 @@ export class Arena {
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -0.01;
 
-    const wall = new THREE.Mesh(
-      new THREE.PlaneGeometry(32, 8),
-      new THREE.MeshLambertMaterial({ map: wallTexture() }),
-    );
+    const wallMat = new THREE.MeshLambertMaterial();
+    seasonalMap(wallMat, wallTexture(), christmasWallTexture);
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(32, 8), wallMat);
     wall.position.set(0, 4, -5.7);
 
     const rug = new THREE.Mesh(
@@ -398,7 +400,7 @@ export class Arena {
     this.lid.add(this.hand);
   }
 
-  placeSprite(s: Sprite, x: number, z: number, scale = 1): void {
+  placeSprite(s: Sprite, x: number, z: number, scale = 1): THREE.Mesh {
     const w = (s.width / SPRITE_PX_PER_UNIT) * scale;
     const h = (s.height / SPRITE_PX_PER_UNIT) * scale;
     const m = new THREE.Mesh(
@@ -409,21 +411,31 @@ export class Arena {
     m.position.set(x, 0, z);
     this.billboards.push(m);
     this.group.add(m);
+    return m;
   }
 
   private buildDecor(): void {
     const place = (s: Sprite, x: number, z: number, scale = 1) => this.placeSprite(s, x, z, scale);
+    /** Decoro di tutti i giorni, sostituito a Natale da `xmas` (o solo nascosto). */
+    const swap = (normal: Sprite, xmas: Sprite | null, x: number, z: number, scale = 1) => {
+      showInSeason(place(normal, x, z, scale), null);
+      if (xmas) showInSeason(place(xmas, x, z, scale), 'natale');
+    };
+    const xmasOnly = (s: Sprite, x: number, z: number, scale = 1) =>
+      showInSeason(place(s, x, z, scale), 'natale');
 
     // Contro la parete.
     place(bookshelf(), -6.6, -5.4);
     place(floorLamp(), -4.6, -5.5);
-    place(bigPlant(), 4.6, -5.4);
+    swap(bigPlant(), christmasTree(), 4.5, -5.4);
     place(catTree(), 6.6, -5.3);
+    xmasOnly(presents(), 3.3, -5.0);
+    xmasOnly(presents(), -3.3, -5.2, 0.8);
 
     // Attorno al tappeto (lontano dagli angoli dell'HUD).
-    place(flowerPot('#e86a8a'), -6.4, -1.2);
-    place(flowerPot('#9a7be0'), 6.5, -1.6);
-    place(flowerPot('#f2a03d'), -6.9, 2.6);
+    swap(flowerPot('#e86a8a'), poinsettia(), -6.4, -1.2);
+    swap(flowerPot('#9a7be0'), poinsettia(), 6.5, -1.6);
+    swap(flowerPot('#f2a03d'), poinsettia(), -6.9, 2.6);
     place(cushion('#c97b6b'), 6.6, -3.6);
     place(cushion('#5f8a8b'), -6.4, -3.7);
     place(yarnBall('#e2574c'), -5.4, 4.6);

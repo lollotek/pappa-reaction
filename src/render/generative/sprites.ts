@@ -11,7 +11,7 @@ export interface Sprite {
   height: number;
 }
 
-function sprite(width: number, height: number, draw: (p: Painter) => void): Sprite {
+export function sprite(width: number, height: number, draw: (p: Painter) => void): Sprite {
   return { texture: makeCanvasTexture(width, height, draw), width, height };
 }
 
