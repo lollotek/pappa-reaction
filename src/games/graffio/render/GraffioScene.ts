@@ -7,7 +7,8 @@ import { playerArrow, SPRITE_PX_PER_UNIT } from '../../../render/generative/spri
 import { mix } from '../../scaccia/render/textures';
 import type { GraffioEvent, GraffioMatch } from '../core/GraffioMatch';
 import { graffioTuning as T } from '../tuning';
-import { cardboardTexture, sisalTexture } from './textures';
+import { seasonalMap } from '../../../render/christmas/seasonal';
+import { cardboardTexture, giftWrapTexture, sisalTexture } from './textures';
 
 const flat = (color: string) => new THREE.MeshLambertMaterial({ color, flatShading: true });
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
@@ -72,10 +73,8 @@ export class GraffioScene {
   private readonly arena = new Arena('salotto', true);
   private readonly fx = new Fx();
   private readonly columns: ColumnVisual[] = [];
-  private readonly cardboard = new THREE.MeshLambertMaterial({
-    map: cardboardTexture(),
-    flatShading: true,
-  });
+  /** Cartone del tubo; a Natale è incartato come un regalo. */
+  private readonly cardboard = new THREE.MeshLambertMaterial({ flatShading: true });
   private readonly capMat = flat('#e3b27a');
   private lastNow: number | null = null;
   private fittedAspect = 0;
@@ -86,6 +85,7 @@ export class GraffioScene {
   private shakes: { at: number; power: number; ms: number }[] = [];
 
   constructor(slots: readonly PlayerSlot[]) {
+    seasonalMap(this.cardboard, cardboardTexture(), giftWrapTexture);
     this.scene.background = new THREE.Color('#2b2236');
     this.scene.add(new THREE.HemisphereLight('#fff4dc', '#5a4a52', 1.5));
     const sun = new THREE.DirectionalLight('#fff0d8', 1.5);

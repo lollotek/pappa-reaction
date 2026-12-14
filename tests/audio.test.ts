@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { AudioOut, Mood, SfxName } from '../src/audio/AudioEngine';
 import { GameAudio } from '../src/audio/GameAudio';
-import { LOOP_STEPS, musicTempo, noteToFreq, notesAt } from '../src/audio/notes';
+import {
+  CHRISTMAS_SONG,
+  LOOP_STEPS,
+  STEPS_PER_BAR,
+  loopSteps,
+  musicTempo,
+  noteToFreq,
+  notesAt,
+} from '../src/audio/notes';
 import { MatchMachine, type MatchConfig } from '../src/core/MatchMachine';
 import { Rng } from '../src/core/Rng';
 
@@ -27,6 +35,22 @@ describe('note', () => {
     expect(notesAt(0).lead).toEqual({ note: 'C5', steps: 1 });
     expect(notesAt(6).lead).toEqual({ note: 'E5', steps: 2 }); // prolungata da "-"
     expect(notesAt(7).lead).toBeNull();
+  });
+
+  it('il brano di Natale è valido, in loop e con i campanelli', () => {
+    const song = CHRISTMAS_SONG;
+    expect(song.bells).toBe(true);
+    expect(song.bass).toHaveLength(song.melody.length);
+    for (const bar of song.melody) expect(bar.split(' ')).toHaveLength(STEPS_PER_BAR);
+    const loop = loopSteps(song);
+    for (let s = 0; s < loop; s++) {
+      const n = notesAt(s, song);
+      expect(() => noteToFreq(n.bass)).not.toThrow();
+      if (n.lead) expect(() => noteToFreq(n.lead!.note)).not.toThrow();
+      expect(notesAt(s + loop, song)).toEqual(n);
+    }
+    expect(notesAt(0, song).lead).toEqual({ note: 'E5', steps: 2 });
+    expect(notesAt(4, song).lead).toEqual({ note: 'E5', steps: 4 });
   });
 
   it('il tempo accelera nei round e nello spareggio', () => {

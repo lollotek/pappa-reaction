@@ -1,4 +1,5 @@
-import { noteToFreq, notesAt } from './notes';
+import { isChristmas } from '../config/season';
+import { CHRISTMAS_SONG, MAIN_SONG, noteToFreq, notesAt, type Song } from './notes';
 import type { Synth } from './Synth';
 
 /** Quanto in anticipo si programmano le note (s) e ogni quanto si controlla (ms). */
@@ -12,6 +13,7 @@ interface Run {
   nextStep: number;
   nextTime: number;
   stepDur: number;
+  song: Song;
 }
 
 /**
@@ -43,6 +45,8 @@ export class Music {
       nextStep: 0,
       nextTime: ctx.currentTime + 0.03,
       stepDur: 60 / bpm / 2, // crome
+      // Il brano si sceglie a ogni avvio: a Natale c'è quello con i campanelli.
+      song: isChristmas() ? CHRISTMAS_SONG : MAIN_SONG,
     };
     this.run = run;
     this.schedule(run);
@@ -91,12 +95,14 @@ export class Music {
   }
 
   private playStep(run: Run, step: number, t: number): void {
-    const { lead, bass, hat } = notesAt(step);
+    const { lead, bass, hat } = notesAt(step, run.song);
     const track = (src: AudioScheduledSourceNode) => {
       run.sources.add(src);
       src.onended = () => run.sources.delete(src);
     };
-    if (lead) {
+    if (run.song.bells) {
+      this.playBells(run, step, t, lead, track);
+    } else if (lead) {
       track(
         this.synth.tone({
           type: 'square',
@@ -118,7 +124,7 @@ export class Music {
         out: run.gain,
       }),
     );
-    if (hat) {
+    if (hat && !run.song.bells) {
       track(
         this.synth.noiseBurst({
           filter: 'highpass',
@@ -130,5 +136,53 @@ export class Music {
         }),
       );
     }
+  }
+
+  /**
+   * Timbro natalizio: la melodia suona come un campanello (triangolo più un
+   * armonico acuto che si spegne subito) e i sonagli da slitta scuotono su ogni
+   * croma, più forte sui tempi.
+   */
+  private playBells(
+    run: Run,
+    step: number,
+    t: number,
+    lead: { note: string; steps: number } | null,
+    track: (src: AudioScheduledSourceNode) => void,
+  ): void {
+    if (lead) {
+      const f = noteToFreq(lead.note);
+      track(
+        this.synth.tone({
+          type: 'triangle',
+          from: f,
+          dur: Math.min(0.6, run.stepDur * lead.steps * 1.2),
+          vol: 0.16,
+          when: t,
+          out: run.gain,
+        }),
+      );
+      track(
+        this.synth.tone({
+          type: 'sine',
+          from: f * 4.2,
+          dur: 0.18,
+          vol: 0.05,
+          when: t,
+          out: run.gain,
+        }),
+      );
+    }
+    track(
+      this.synth.noiseBurst({
+        filter: 'bandpass',
+        from: 9500,
+        q: 3,
+        dur: step % 2 ? 0.05 : 0.09,
+        vol: step % 2 ? 0.05 : 0.09,
+        when: t,
+        out: run.gain,
+      }),
+    );
   }
 }

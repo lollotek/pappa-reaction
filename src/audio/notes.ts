@@ -1,6 +1,7 @@
 /**
- * Note e spartito della musichetta (logica pura, testabile).
- * Melodia originale in Do maggiore, 8 battute da 8 crome, in loop.
+ * Note e spartiti delle musichette (logica pura, testabile).
+ * Brano normale: melodia originale in Do maggiore, 8 battute da 8 crome, in loop.
+ * Brano di Natale: "Jingle Bells" (J. Pierpont, 1857, pubblico dominio), 16 battute.
  */
 
 const SEMITONES: Record<string, number> = {
@@ -39,7 +40,7 @@ const MELODY = [
 ];
 
 /** Accordo (fondamentale e quinta del basso) per battuta. */
-const BASS = [
+const BASS: [string, string][] = [
   ['C3', 'G3'],
   ['F2', 'C3'],
   ['C3', 'G3'],
@@ -51,7 +52,61 @@ const BASS = [
 ];
 
 export const STEPS_PER_BAR = 8;
-export const LOOP_STEPS = MELODY.length * STEPS_PER_BAR;
+
+export interface Song {
+  /** Una battuta per riga, 8 crome: nota, "." pausa, "-" prolunga. */
+  melody: readonly string[];
+  /** Fondamentale e quinta del basso, per battuta. */
+  bass: readonly [string, string][];
+  /** Campanelli: melodia con timbro di campana e sonagli da slitta su ogni croma. */
+  bells?: boolean;
+}
+
+export const MAIN_SONG: Song = { melody: MELODY, bass: BASS };
+
+/** Ritornello di Jingle Bells in Do maggiore, con i due finali. */
+export const CHRISTMAS_SONG: Song = {
+  bells: true,
+  melody: [
+    'E5 - E5 - E5 - - -',
+    'E5 - E5 - E5 - - -',
+    'E5 - G5 - C5 - - D5',
+    'E5 - - - - - - -',
+    'F5 - F5 - F5 - - F5',
+    'F5 - E5 - E5 - E5 E5',
+    'E5 - D5 - D5 - E5 -',
+    'D5 - - - G5 - - -',
+    'E5 - E5 - E5 - - -',
+    'E5 - E5 - E5 - - -',
+    'E5 - G5 - C5 - - D5',
+    'E5 - - - - - - -',
+    'F5 - F5 - F5 - - F5',
+    'F5 - E5 - E5 - E5 E5',
+    'G5 - G5 - F5 - D5 -',
+    'C5 - - - - - . .',
+  ],
+  bass: [
+    ['C3', 'G3'],
+    ['C3', 'G3'],
+    ['C3', 'G3'],
+    ['C3', 'G3'],
+    ['F2', 'C3'],
+    ['C3', 'G3'],
+    ['G2', 'D3'],
+    ['G2', 'D3'],
+    ['C3', 'G3'],
+    ['C3', 'G3'],
+    ['C3', 'G3'],
+    ['C3', 'G3'],
+    ['F2', 'C3'],
+    ['C3', 'G3'],
+    ['G2', 'D3'],
+    ['C3', 'G3'],
+  ],
+};
+
+export const loopSteps = (song: Song) => song.melody.length * STEPS_PER_BAR;
+export const LOOP_STEPS = loopSteps(MAIN_SONG);
 
 export interface StepNotes {
   /** Nota della melodia che inizia su questa croma, con durata in crome. */
@@ -63,11 +118,12 @@ export interface StepNotes {
 }
 
 /** Cosa suona alla croma `step` (qualsiasi intero ≥ 0, il pezzo è in loop). */
-export function notesAt(step: number): StepNotes {
-  const s = ((step % LOOP_STEPS) + LOOP_STEPS) % LOOP_STEPS;
+export function notesAt(step: number, song: Song = MAIN_SONG): StepNotes {
+  const loop = loopSteps(song);
+  const s = ((step % loop) + loop) % loop;
   const bar = Math.floor(s / STEPS_PER_BAR);
   const inBar = s % STEPS_PER_BAR;
-  const tokens = MELODY[bar].split(' ');
+  const tokens = song.melody[bar].split(' ');
   const token = tokens[inBar];
 
   let lead: StepNotes['lead'] = null;
@@ -76,7 +132,7 @@ export function notesAt(step: number): StepNotes {
     while (tokens[inBar + steps] === '-') steps++;
     lead = { note: token, steps };
   }
-  return { lead, bass: BASS[bar][inBar % 2], hat: inBar % 2 === 1 };
+  return { lead, bass: song.bass[bar][inBar % 2], hat: inBar % 2 === 1 };
 }
 
 /** Tempo della musica: accelera a ogni round, ancora di più nello spareggio. */
