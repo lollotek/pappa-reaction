@@ -2,6 +2,7 @@ import type { AudioEngine, AudioOut } from '../audio/AudioEngine';
 import { silentAudio } from '../audio/SilentAudio';
 import type { PlayerSlot } from '../config/controls';
 import { keyLabel } from '../config/keyLabel';
+import { THEME_PREFS, resolveSeason, setSeason } from '../config/season';
 import {
   DIFFICULTIES,
   assignKey,
@@ -655,6 +656,18 @@ export class App<S extends GameSession = GameSession> {
       },
       {
         kind: 'choice',
+        label: 'Tema',
+        options: ['auto', 'Natale', 'normale'],
+        get: () => THEME_PREFS.indexOf(this.settings.theme),
+        set: (v) => {
+          const theme = THEME_PREFS[v];
+          this.update({ theme });
+          // La scelta nel menu vale più di `?natale` nell'indirizzo.
+          setSeason(resolveSeason({ date: new Date(), param: null, pref: theme }));
+        },
+      },
+      {
+        kind: 'choice',
         label: 'Pulsanti touch',
         options: ['auto', 'sì', 'no'],
         get: () => TOUCH_PREFS.indexOf(this.settings.touch),
@@ -684,6 +697,10 @@ export class App<S extends GameSession = GameSession> {
       {
         kind: 'info',
         label: 'Schermo intero: solo col touch; blocca la rotazione.',
+      },
+      {
+        kind: 'info',
+        label: 'Tema "auto": Natale dal 1 dicembre al 15 gennaio.',
       },
     ];
     const diagnostics = () => this.diagnostics();

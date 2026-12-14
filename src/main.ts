@@ -2,7 +2,8 @@ import '@fontsource/fredoka/400.css';
 import '@fontsource/fredoka/700.css';
 import './style.css';
 import { playerSlots } from './config/controls';
-import type { KeyValueStore } from './config/settings';
+import { SEASON_PARAM, resolveSeason, setSeason } from './config/season';
+import { loadSettings, type KeyValueStore } from './config/settings';
 import { tuning } from './config/tuning';
 import { PLAYABLE_IDS } from './games/registry';
 import { legacyRedirect, parseRoute } from './platform/routes';
@@ -22,6 +23,15 @@ else boot(container);
 
 function boot(root: HTMLElement): void {
   const pixel = new PixelRenderer(root, tuning.render.targetHeight);
+
+  // Tema stagionale (Natale dal 1/12 al 15/1, o forzato da opzione e `?natale`).
+  setSeason(
+    resolveSeason({
+      date: new Date(),
+      param: params.get(SEASON_PARAM),
+      pref: loadSettings(safeStorage(), playerSlots).theme,
+    }),
+  );
 
   // Overlay di debug (fps, risoluzione, seed, fase): solo con `?debug`, poi F3 lo mostra/nasconde.
   const debugEl = document.getElementById('debug')!;

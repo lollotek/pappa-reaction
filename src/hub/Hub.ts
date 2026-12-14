@@ -1,6 +1,7 @@
 import { playerSlots } from '../config/controls';
 import { GAMES } from '../games/registry';
 import { AudioEngine } from '../audio/AudioEngine';
+import { SEASON_PARAM } from '../config/season';
 import { loadSettings, type KeyValueStore, type Settings } from '../config/settings';
 import { Device } from '../platform/Device';
 import { MobileShell } from '../platform/MobileShell';
@@ -228,7 +229,7 @@ export class Hub {
    * e la rotazione bloccata restano; chi non lo permette ricarica la pagina.
    */
   private launch(id: GameId, push = true): void {
-    const url = gamePath(this.base, id);
+    const url = gamePath(this.base, id) + seasonQuery();
     if (!window.history?.pushState) {
       openGame(url);
       return;
@@ -287,4 +288,10 @@ function el(tag: string, className: string, html = ''): HTMLElement {
   e.className = className;
   e.innerHTML = html;
   return e;
+}
+
+/** `?natale=…` dell'hub passa anche al gioco, così il tema forzato resta lo stesso. */
+function seasonQuery(): string {
+  const value = new URLSearchParams(location.search).get(SEASON_PARAM);
+  return value === null ? '' : `?${SEASON_PARAM}=${encodeURIComponent(value)}`;
 }

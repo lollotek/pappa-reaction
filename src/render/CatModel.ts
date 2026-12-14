@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { CatBreed } from '../config/controls';
+import { santaHat } from './christmas/santaHat';
+import { showInSeason } from './christmas/seasonal';
 
 /**
  * Gatto low poly generato via codice, con animazioni procedurali.
@@ -243,6 +245,14 @@ export class CatModel {
       this.head.add(ear);
       this.ears.push(ear);
     }
+
+    // Natale: cappello tra le orecchie, un po' all'indietro.
+    const hat = santaHat();
+    hat.position.set(0, 0.22, -0.04);
+    hat.rotation.x = -0.25;
+    hat.scale.setScalar(1.25);
+    this.head.add(hat);
+    showInSeason(hat, 'natale');
 
     this.tongue = mesh(new THREE.BoxGeometry(0.07, 0.02, 0.1), '#e2707e');
     this.tongue.position.set(0, -0.16, 0.26);

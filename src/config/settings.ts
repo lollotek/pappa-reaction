@@ -1,4 +1,5 @@
 import { TOUCH_PREFS, type TouchPref } from '../platform/touchMode';
+import { THEME_PREFS, type ThemePref } from './season';
 import type { PlayerSlot } from './controls';
 import { tuning, type Difficulty } from './tuning';
 
@@ -40,6 +41,8 @@ export interface Settings {
   touch: TouchPref;
   /** In modalità touch: schermo intero (e rotazione bloccata) quando si gioca. */
   fullscreen: boolean;
+  /** Tema stagionale: automatico (Natale dal 1/12 al 15/1), sempre natalizio o mai. */
+  theme: ThemePref;
 }
 
 export const ROUND_OPTIONS = [3, 5, 7] as const;
@@ -71,6 +74,7 @@ export function defaultSettings(slots: readonly PlayerSlot[]): Settings {
     screenEffects: true,
     touch: 'auto',
     fullscreen: true,
+    theme: 'auto',
   };
 }
 
@@ -116,6 +120,7 @@ export function loadSettings(store: KeyValueStore | null, slots: readonly Player
     screenEffects: typeof raw.screenEffects === 'boolean' ? raw.screenEffects : def.screenEffects,
     touch: TOUCH_PREFS.includes(raw.touch as TouchPref) ? (raw.touch as TouchPref) : def.touch,
     fullscreen: typeof raw.fullscreen === 'boolean' ? raw.fullscreen : def.fullscreen,
+    theme: THEME_PREFS.includes(raw.theme as ThemePref) ? (raw.theme as ThemePref) : def.theme,
   };
 }
 
