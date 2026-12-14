@@ -4,6 +4,7 @@ import { keyLabel } from '../../config/keyLabel';
 import type { KeyPair } from '../../config/settings';
 import type { AudioStatus } from '../../game/GameDef';
 import type { PixelLayout } from '../../render/pixelLayout';
+import { renderAudioButton } from '../../ui/audioButton';
 import type { ScacciaEvent, ScacciaMatch, Side } from './core/ScacciaMatch';
 import type { ScacciaScene } from './render/ScacciaScene';
 
@@ -106,11 +107,7 @@ export class ScacciaHud {
   }
 
   setAudioStatus(status: AudioStatus): void {
-    this.audioLabel.dataset.status = status;
-    this.audioLabel.innerHTML =
-      status === 'locked'
-        ? '<span class="kbd-only">premi un tasto</span><span class="touch-only">tocca qui</span> per l’audio'
-        : `<kbd class="kbd-only">M</kbd> audio ${status === 'on' ? 'sì' : 'no'}`;
+    renderAudioButton(this.audioLabel, status);
   }
 
   dispose(): void {
@@ -186,7 +183,7 @@ export class ScacciaHud {
       const side = this.sides[i];
       // Ancoraggio verso l'esterno della cuccia e margini sicuri dentro la finestra.
       const padX = Math.min(72, layout.cssWidth * 0.12);
-      const padTop = document.body.classList.contains('touch-mode') ? 56 : 12;
+      const padTop = 12;
       const padBottom = 12;
       const x = Math.max(padX, Math.min(layout.cssWidth - padX, rawX));
       const y = Math.max(padTop, Math.min(layout.cssHeight - padBottom, rawY));

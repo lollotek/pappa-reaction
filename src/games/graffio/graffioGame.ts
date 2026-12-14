@@ -45,7 +45,7 @@ export function graffioGame(scene: GraffioScene): GameDef<GraffioSession> {
     rulesTouchHtml: `
   <p><b>Su telefono e tablet.</b> Tieni il dispositivo in orizzontale e tocca il pulsante
     <b>ZAMPATA</b>. Da soli: pulsante a destra; in due: ognuno ha il suo pulsante, uno per lato.
-    Per la pausa tieni premuto il pulsante in alto al centro.</p>`,
+    Per la pausa tocca il pulsante in alto a destra.</p>`,
 
     touchControlsHtml: `
 <p class="menu-text">Si gioca con un solo pulsante, <b>ZAMPATA</b>, in orizzontale. Da soli: a destra.

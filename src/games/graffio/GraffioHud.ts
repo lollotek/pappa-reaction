@@ -4,6 +4,7 @@ import { keyLabel } from '../../config/keyLabel';
 import type { KeyPair } from '../../config/settings';
 import type { AudioStatus } from '../../game/GameDef';
 import type { PixelLayout } from '../../render/pixelLayout';
+import { renderAudioButton } from '../../ui/audioButton';
 import type { CutResult, GraffioEvent, GraffioMatch } from './core/GraffioMatch';
 import type { GraffioScene } from './render/GraffioScene';
 import { graffioTuning } from './tuning';
@@ -88,11 +89,7 @@ export class GraffioHud {
   }
 
   setAudioStatus(status: AudioStatus): void {
-    this.audioLabel.dataset.status = status;
-    this.audioLabel.innerHTML =
-      status === 'locked'
-        ? '<span class="kbd-only">premi un tasto</span><span class="touch-only">tocca qui</span> per l’audio'
-        : `<kbd class="kbd-only">M</kbd> audio ${status === 'on' ? 'sì' : 'no'}`;
+    renderAudioButton(this.audioLabel, status);
   }
 
   dispose(): void {

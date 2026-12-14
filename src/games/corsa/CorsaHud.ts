@@ -4,6 +4,7 @@ import { keyLabel } from '../../config/keyLabel';
 import type { KeyPair } from '../../config/settings';
 import type { AudioStatus } from '../../game/GameDef';
 import type { PixelLayout } from '../../render/pixelLayout';
+import { renderAudioButton } from '../../ui/audioButton';
 import type { CorsaEvent, CorsaMatch } from './core/CorsaMatch';
 import type { CorsaScene } from './render/CorsaScene';
 import { corsaTuning } from './tuning';
@@ -119,11 +120,7 @@ export class CorsaHud {
   }
 
   setAudioStatus(status: AudioStatus): void {
-    this.audioLabel.dataset.status = status;
-    this.audioLabel.innerHTML =
-      status === 'locked'
-        ? '<span class="kbd-only">premi un tasto</span><span class="touch-only">tocca qui</span> per l’audio'
-        : `<kbd class="kbd-only">M</kbd> audio ${status === 'on' ? 'sì' : 'no'}`;
+    renderAudioButton(this.audioLabel, status);
   }
 
   dispose(): void {

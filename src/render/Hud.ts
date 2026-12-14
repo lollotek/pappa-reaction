@@ -4,6 +4,7 @@ import { keyLabel } from '../config/keyLabel';
 import type { KeyPair } from '../config/settings';
 import type { MatchMachine, RoundEvent, RoundResult } from '../core/MatchMachine';
 import type { MatchScene } from '../scenes/MatchScene';
+import { renderAudioButton } from '../ui/audioButton';
 import type { PixelLayout } from './pixelLayout';
 
 const CONTENT_NAMES: Record<string, string> = {
@@ -103,11 +104,7 @@ export class Hud {
 
   /** Stato dell'audio: bloccato dal browser finché non si preme un tasto. */
   setAudioStatus(status: 'locked' | 'on' | 'off'): void {
-    this.audioLabel.dataset.status = status;
-    this.audioLabel.innerHTML =
-      status === 'locked'
-        ? '<span class="kbd-only">premi un tasto</span><span class="touch-only">tocca qui</span> per l’audio'
-        : `<kbd class="kbd-only">M</kbd> audio ${status === 'on' ? 'sì' : 'no'}`;
+    renderAudioButton(this.audioLabel, status);
   }
 
   /** Rimuove l'HUD dalla pagina (fine sessione). */

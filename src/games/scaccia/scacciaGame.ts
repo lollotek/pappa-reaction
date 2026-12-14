@@ -70,7 +70,7 @@ export function scacciaGame(scene: ScacciaScene): GameDef<ScacciaSession> {
     striscia: il cuscino segue il dito. SMASH è il pulsante tondo. Da soli: striscia a sinistra,
     SMASH a destra; in due: appoggia il dispositivo tra voi, ognuno sta dietro al suo gatto
     (uno a sinistra, l'altro a destra) con la striscia verticale sul bordo e SMASH accanto, verso il centro.
-    Per la pausa tieni premuto il pulsante in alto al centro.</p>`,
+    Per la pausa tocca il pulsante in alto a destra.</p>`,
 
     touchControlsHtml: `
 <p class="menu-text">Si gioca con la <b>striscia</b> da trascinare (il cuscino segue il dito) e il

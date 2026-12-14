@@ -57,7 +57,7 @@ export function corsaGame(scene: CorsaScene): GameDef<CorsaSession> {
   <p><b>Su telefono e tablet.</b> Tieni il dispositivo in orizzontale. Muovi il cerchietto del
     joystick dentro il cerchio grande: il gatto corre da quella parte. CACCA lascia la cacchetta.
     Da soli: joystick a sinistra e CACCA a destra; in due: ognuno ha il suo sul proprio lato.
-    Per la pausa tieni premuto il pulsante in alto al centro.</p>`,
+    Per la pausa tocca il pulsante in alto a destra.</p>`,
 
     touchControlsHtml: `
 <p class="menu-text">Si gioca con il <b>joystick</b> (il cerchietto da muovere dentro il cerchio grande)

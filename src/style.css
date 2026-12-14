@@ -300,16 +300,41 @@ body {
   background: var(--badge);
 }
 
+.hud-icon {
+  width: 20px;
+  height: 20px;
+  display: block;
+  flex-shrink: 0;
+}
 .hud-audio {
   position: absolute;
   top: 34px;
   left: 50%;
   transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 2px solid #000;
+  border-radius: 10px;
+  background: rgb(43 34 54 / 0.78);
+  color: #fff;
   font-size: 13px;
+  font-weight: 700;
+  z-index: 6;
+}
+.hud-audio[data-status='off'] {
+  color: #ff8c7a;
   opacity: 0.85;
 }
 .hud-audio[data-status='locked'] {
+  border-color: #ffe066;
   color: #ffe066;
+}
+.hud-audio .hud-icon {
+  width: 17px;
+  height: 17px;
 }
 .hud-audio kbd {
   padding: 0 5px;
@@ -881,9 +906,8 @@ body.game-scaccia.touch-mode .hud-round {
   transform: none;
   font-size: 16px;
 }
-body.game-scaccia .hud-audio,
-body.game-scaccia.touch-mode .hud-audio {
-  top: calc(var(--sat, 0px) + 12px);
+body.game-scaccia .hud-audio {
+  top: calc(var(--sat, 0px) + 10px);
   left: auto;
   right: calc(var(--sar, 0px) + 12px);
   transform: none;
@@ -957,77 +981,66 @@ body.game-scaccia .hud .hud-banner {
 body.game-graffio .hud .hud-banner {
   top: 9%;
 }
-body.game-graffio.touch-mode .hud-round {
-  top: calc(var(--sat) + 8px);
-  left: calc(50% + 52px);
-  transform: none;
-  font-size: 15px;
-}
-body.game-graffio.touch-mode .hud-audio {
-  top: calc(var(--sat) + 10px);
-  left: auto;
-  right: calc(50% + 52px);
-  transform: none;
-}
 body.game-graffio.touch-mode .hud .hud-banner {
   top: calc(var(--sat) + 40px);
 }
 
+/* Coppia compatta [Audio] [Pausa] in alto a destra su mobile: tap singolo, centro libero. */
 .touch-pause {
   position: absolute;
-  top: calc(var(--sat) + 6px);
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
+  top: calc(var(--sat) + 8px);
+  right: calc(var(--sar) + 8px);
+  display: inline-flex;
   align-items: center;
-  min-width: 56px;
-  padding: 4px 10px 2px;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
   border: 3px solid #000;
-  border-radius: 12px;
-  background: rgb(43 34 54 / 0.75);
+  border-radius: 10px;
+  background: rgb(43 34 54 / 0.84);
   color: #fff;
-  font-weight: 700;
-  text-shadow: 0 2px #000;
+  cursor: pointer;
   pointer-events: auto;
-  touch-action: none;
+  touch-action: manipulation;
   z-index: 6;
+}
+.touch-pause.pressed {
+  transform: scale(0.92);
+  background: rgb(72 58 92 / 0.94);
 }
 .touch-pause[hidden],
 .touch-buttons[hidden] {
   display: none;
 }
-.touch-pause-icon {
-  font-size: 18px;
-  letter-spacing: 2px;
+body.touch-mode .hud-audio,
+body.game-scaccia.touch-mode .hud-audio {
+  top: calc(var(--sat) + 8px);
+  left: auto;
+  right: calc(var(--sar) + 52px);
+  transform: none;
+  min-width: 38px;
+  height: 38px;
+  box-sizing: border-box;
+  padding: 0 7px;
+  border-width: 3px;
 }
-.touch-pause-hint {
-  font-size: 10px;
-  opacity: 0.75;
+body.touch-mode .hud-audio .hud-icon {
+  width: 20px;
+  height: 20px;
 }
-.touch-pause::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 4px;
-  width: 0;
-  border-radius: 0 0 8px 8px;
-  background: #ffe066;
+body.touch-mode .hud-audio:active {
+  transform: scale(0.92);
 }
-.touch-pause.holding::after {
-  width: 100%;
-  transition: width 0.6s linear;
+/* In modalità touch lascia spazio alla coppia [Audio][Pausa] nell'angolo in alto a destra. */
+body.touch-mode .hud-panel.tr {
+  right: calc(env(safe-area-inset-right, 0px) + 94px);
 }
-/* In modalità touch il pulsante pausa sta in alto al centro: round e audio scendono. */
 body.touch-mode .hud-round {
-  top: calc(var(--sat) + 56px);
-}
-body.touch-mode .hud-audio {
-  top: calc(var(--sat) + 80px);
+  top: calc(var(--sat) + 10px);
 }
 body.touch-mode .hud-banner {
-  top: calc(var(--sat) + 104px);
+  top: calc(var(--sat) + 42px);
 }
 
 /* Indicatore audio e pulsanti di fine partita si toccano. */
@@ -1590,12 +1603,6 @@ body.hub {
 }
 body.game-corsa .hud .hud-banner {
   top: 12%;
-}
-body.game-corsa.touch-mode .hud-audio {
-  top: calc(var(--sat) + 10px);
-  left: auto;
-  right: calc(50% + 52px);
-  transform: none;
 }
 body.game-corsa.touch-mode .hud .hud-banner {
   top: calc(var(--sat) + 40px);

@@ -365,6 +365,13 @@ export class App<S extends GameSession = GameSession> {
         [
           { kind: 'action', label: 'Riprendi', onSelect: () => this.resume(), accent: true },
           {
+            kind: 'choice',
+            label: 'Audio',
+            options: ['sì', 'no'],
+            get: () => (this.deps.audio.muted ? 1 : 0),
+            set: () => this.deps.audio.toggleMute(),
+          },
+          {
             kind: 'action',
             label: 'Ricomincia la partita',
             onSelect: () => {

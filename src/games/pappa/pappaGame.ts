@@ -74,7 +74,7 @@ export function pappaGame(scene: MatchScene): GameDef<MatchSession> {
     rulesTouchHtml: `
   <p><b>Su telefono e tablet.</b> Tieni il dispositivo in orizzontale. Da soli: SCATTO a destra,
     FINTA a sinistra. In due: ognuno ha una colonna di pulsanti sul suo lato.
-    Per la pausa tieni premuto il pulsante in alto al centro.</p>`,
+    Per la pausa tocca il pulsante in alto a destra.</p>`,
 
     touchControlsHtml: `
 <p class="menu-text">Si gioca con i pulsanti ai lati dello schermo, in orizzontale.
