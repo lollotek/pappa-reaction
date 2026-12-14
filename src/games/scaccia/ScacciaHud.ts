@@ -7,8 +7,6 @@ import type { PixelLayout } from '../../render/pixelLayout';
 import type { ScacciaEvent, ScacciaMatch, Side } from './core/ScacciaMatch';
 import type { ScacciaScene } from './render/ScacciaScene';
 
-/** Pannello dei punti nell'angolo vicino al lato del gatto. */
-const CORNER: Record<Side, string> = { 0: 'bl', 1: 'br', 2: 'tr', 3: 'tl' };
 const SIDE_LABEL: Record<Side, string> = { 0: 'Basso', 1: 'DX', 2: 'Alto', 3: 'SX' };
 /** Quanto restano le nuvolette "+1" e "−1" (ms). */
 const BUBBLE_MS = 1300;
@@ -26,17 +24,19 @@ const formatClock = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
-/** HUD di Scaccia la palla: punti negli angoli, "+1"/"−1" sui gatti, tempo, classifica. */
+/** HUD di Scaccia la palla: punti ancorati ai 4 lati/cucce, "+1"/"−1" sui gatti, tempo, classifica. */
 export class ScacciaHud {
   private readonly root: HTMLElement;
   private readonly panels: HTMLElement[] = [];
   private readonly scores: HTMLElement[] = [];
+  private readonly targets: HTMLElement[] = [];
   private readonly bubbles: { el: HTMLElement; until: number }[] = [];
   private readonly banner: HTMLElement;
   private readonly roundLabel: HTMLElement;
   private readonly finalPanel: HTMLElement;
   private readonly audioLabel: HTMLElement;
   private readonly introTags: (string | null)[] = [];
+  private readonly sides: readonly Side[];
   private bannerUntil = Infinity;
   private readonly tmp = new THREE.Vector3();
 
@@ -48,6 +48,7 @@ export class ScacciaHud {
     keys: readonly KeyPair[],
     touch = false,
   ) {
+    this.sides = sides;
     this.root = document.createElement('div');
     this.root.className = 'hud';
     container.appendChild(this.root);
@@ -63,7 +64,7 @@ export class ScacciaHud {
 
     slots.forEach((slot, i) => {
       const panel = document.createElement('div');
-      panel.className = `hud-panel ${CORNER[sides[i]]}`;
+      panel.className = `hud-panel scaccia-side side-${sides[i]}`;
       panel.style.setProperty('--badge', slot.badgeColor);
       const k = keys[i];
       // Ai lati: "sinistra" sale e "destra" scende (lo dicono le frecce).
@@ -72,7 +73,7 @@ export class ScacciaHud {
       panel.innerHTML = `
         <span class="hud-badge">P${i + 1}</span>
         <span class="hud-name">${slot.name}</span>
-        <span class="hud-score">0</span>
+        <span class="scaccia-score-wrap"><span class="hud-score">0</span><span class="scaccia-target"></span></span>
         <span class="hud-key">${
           cpuLabels[i]
             ? `<span class="hud-cpu">${cpuLabels[i]}</span>`
@@ -83,6 +84,7 @@ export class ScacciaHud {
       this.root.appendChild(panel);
       this.panels.push(panel);
       this.scores.push(panel.querySelector('.hud-score')!);
+      this.targets.push(panel.querySelector('.scaccia-target')!);
 
       const bubble = document.createElement('div');
       bubble.className = 'hud-bubble';
@@ -114,6 +116,10 @@ export class ScacciaHud {
 
   reset(): void {
     this.scores.forEach((s) => (s.textContent = '0'));
+    this.panels.forEach((p) => {
+      p.classList.remove('match-point');
+      p.hidden = false;
+    });
     this.finalPanel.hidden = true;
     this.bubbles.forEach((b) => (b.el.hidden = true));
   }
@@ -140,6 +146,7 @@ export class ScacciaHud {
           const text = String(s);
           if (this.scores[i].textContent !== text) restartAnimation(this.scores[i], 'pop');
           this.scores[i].textContent = text;
+          this.panels[i].classList.toggle('match-point', s === m.config.target - 1);
         });
         break;
       case 'suddenDeath':
@@ -150,7 +157,7 @@ export class ScacciaHud {
     }
   }
 
-  /** Nuvolette sopra i gatti, tempo o obiettivo, banner a tempo; ogni frame. */
+  /** Pannelli ancorati ai 4 lati/cucce, nuvolette sopra i gatti, tempo, banner; ogni frame. */
   update(now: number, m: ScacciaMatch, scene: ScacciaScene, layout: PixelLayout): void {
     if (now > this.bannerUntil) this.showBanner('');
     const left = m.timeLeft(now);
@@ -163,6 +170,33 @@ export class ScacciaHud {
             ? `${formatClock(left)} · primo a ${m.config.target}`
             : `Primo a ${m.config.target} punti`;
     this.roundLabel.classList.toggle('hurry', left !== null && left < 10_000 && m.phase === 'play');
+
+    const targetSuffix = `/${m.config.target}`;
+    const showPanels = m.phase !== 'final';
+    this.panels.forEach((panel, i) => {
+      panel.hidden = !showPanels;
+      if (!showPanels) return;
+      if (this.targets[i].textContent !== targetSuffix) this.targets[i].textContent = targetSuffix;
+      scene.bedScorePosition(i, this.tmp).project(scene.camera);
+      const rawX = ((this.tmp.x + 1) / 2) * layout.cssWidth;
+      const rawY = ((1 - this.tmp.y) / 2) * layout.cssHeight;
+      const side = this.sides[i];
+      // Ancoraggio verso l'esterno della cuccia e margini sicuri dentro la finestra.
+      const padX = Math.min(72, layout.cssWidth * 0.12);
+      const padTop = document.body.classList.contains('touch-mode') ? 56 : 12;
+      const padBottom = 12;
+      const x = Math.max(padX, Math.min(layout.cssWidth - padX, rawX));
+      const y = Math.max(padTop, Math.min(layout.cssHeight - padBottom, rawY));
+      const anchor =
+        side === 0
+          ? 'translate(-50%, -100%)'
+          : side === 2
+            ? 'translate(-50%, 0%)'
+            : side === 3
+              ? 'translate(-100%, -50%)'
+              : 'translate(0%, -50%)';
+      panel.style.transform = `translate(${x}px, ${y}px) ${anchor}`;
+    });
 
     this.bubbles.forEach((b, i) => {
       if (!b.el.hidden && now > b.until) b.el.hidden = true;

@@ -831,17 +831,43 @@ body.touch-mode .touch-only {
 .hud-round.hurry {
   color: #ff6b5a;
 }
-/* Scaccia la palla: il lato in alto è in gioco, le scritte stanno accanto alla pausa. */
-body.game-scaccia.touch-mode .hud-round {
-  top: calc(var(--sat) + 8px);
-  left: calc(50% + 52px);
-  transform: none;
-  font-size: 15px;
+/* Scaccia la palla: pannelli ancorati ai 4 lati/cucce, angoli in alto liberi per timer e audio. */
+.scaccia-side {
+  left: 0;
+  top: 0;
+  margin: 0;
+  padding: 6px 10px 5px;
+  gap: 0 8px;
 }
+.scaccia-side[hidden] {
+  display: none;
+}
+.scaccia-score-wrap {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+}
+.scaccia-target {
+  font-size: 14px;
+  font-weight: 700;
+  opacity: 0.72;
+}
+.scaccia-side.match-point {
+  border-color: #ffe066;
+  box-shadow: 0 0 12px rgb(255 224 102 / 0.65);
+}
+body.game-scaccia .hud-round,
+body.game-scaccia.touch-mode .hud-round {
+  top: calc(var(--sat, 0px) + 10px);
+  left: calc(var(--sal, 0px) + 12px);
+  transform: none;
+  font-size: 16px;
+}
+body.game-scaccia .hud-audio,
 body.game-scaccia.touch-mode .hud-audio {
-  top: calc(var(--sat) + 10px);
+  top: calc(var(--sat, 0px) + 12px);
   left: auto;
-  right: calc(50% + 52px);
+  right: calc(var(--sar, 0px) + 12px);
   transform: none;
 }
 body.game-scaccia .hud .hud-banner {

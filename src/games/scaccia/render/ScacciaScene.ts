@@ -213,6 +213,13 @@ export class ScacciaScene {
     return out.copy(this.cats[i].cat.root.position).add(new THREE.Vector3(0, 2.15, 0));
   }
 
+  /** Posizione mondo sul bordo esterno della cuccia del gatto `i` (per il pannello dei punti). */
+  bedScorePosition(i: number, out = new THREE.Vector3()): THREE.Vector3 {
+    const n = SIDE_NORMAL[this.sides[i] ?? 0];
+    const dist = BED_DEPTH + 0.35;
+    return out.set(n.x * dist, 0.25, n.y * dist);
+  }
+
   // ---------------------------------------------------------------- gatti
 
   private placeCat(c: CatVisual, i: number, now: number, m: ScacciaMatch): void {
