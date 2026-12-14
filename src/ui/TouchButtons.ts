@@ -120,11 +120,11 @@ export class TouchButtons {
         ? `<span class="touch-label">${this.dashLabel}</span><span class="touch-name">${slot.name}</span>`
         : spec.action === 'move'
           ? spec.vertical
-            ? '<span class="touch-knob"></span><span class="touch-label arrow-top">▲</span><span class="touch-label arrow-bottom">▼</span>'
-            : '<span class="touch-knob"></span><span class="touch-label">◀ trascina ▶</span>'
+            ? `<span class="touch-knob"></span><span class="touch-label arrow-top">▲</span><span class="touch-name">${slot.name}</span><span class="touch-label arrow-bottom">▼</span>`
+            : `<span class="touch-knob"></span><span class="touch-label">◀ ${slot.name} ▶</span>`
           : spec.action === 'stick'
-            ? '<span class="touch-knob"></span>'
-            : '<span class="touch-label">FINTA</span>';
+            ? `<span class="touch-knob"></span><span class="touch-name">${slot.name}</span>`
+            : `<span class="touch-label">FINTA</span><span class="touch-name">${slot.name}</span>`;
     this.place(el, spec);
     this.root.appendChild(el);
     const b: ButtonEl = {

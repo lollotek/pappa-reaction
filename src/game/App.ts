@@ -529,6 +529,7 @@ export class App<S extends GameSession = GameSession> {
           });
         },
         color: slot.badgeColor,
+        tag: () => this.playerHint(i),
       })),
       {
         kind: 'choice',
@@ -907,6 +908,20 @@ export class App<S extends GameSession = GameSession> {
     return false;
   }
 
+  /** Etichetta di lato/posizione accanto al nome nel menu Nuova partita. */
+  private playerHint(index: number): string | null {
+    const players = this.settings.players;
+    if (players[index] !== 'human') return null;
+    const custom = this.deps.game.playerHint?.(players, this.touchMode, index);
+    if (custom) return custom;
+    if (this.touchMode) {
+      const humans = touchHumans(players);
+      if (humans.length >= 2) return humans[0] === index ? 'SX' : humans[1] === index ? 'DX' : null;
+      return 'TU';
+    }
+    return `P${index + 1}`;
+  }
+
   private humanTouchHtml(): string {
     const humans = touchHumans(this.settings.players).map((i) => this.deps.slots[i]);
     const tag = (s: PlayerSlot) => `<span style="--accent:${s.badgeColor}">${s.name}</span>`;
@@ -917,15 +932,16 @@ export class App<S extends GameSession = GameSession> {
   private humanKeysHtml(): string {
     if (this.touchMode) return this.humanTouchHtml();
     const actions = this.deps.game.keyActions;
-    const humans = this.deps.slots.flatMap((slot, i) =>
-      this.settings.players[i] === 'human'
-        ? [
-            `<span style="--accent:${slot.badgeColor}">${slot.name} ${actions
-              .map(({ action }) => `<kbd>${keyLabel(this.settings.keys[i][action]) || '–'}</kbd>`)
-              .join(' ')}</span>`,
-          ]
-        : [],
-    );
+    const humans = this.deps.slots.flatMap((slot, i) => {
+      if (this.settings.players[i] !== 'human') return [];
+      const custom = this.deps.game.playerHint?.(this.settings.players, false, i);
+      const where = custom ? ` (${custom})` : '';
+      return [
+        `<span style="--accent:${slot.badgeColor}">${slot.name}${where} ${actions
+          .map(({ action }) => `<kbd>${keyLabel(this.settings.keys[i][action]) || '–'}</kbd>`)
+          .join(' ')}</span>`,
+      ];
+    });
     const pads = this.gamepads.count;
     const padNote = pads
       ? `<p class="menu-text">${pads} controller: ${

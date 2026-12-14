@@ -30,6 +30,7 @@ export class GraffioHud {
   private readonly roundLabel: HTMLElement;
   private readonly finalPanel: HTMLElement;
   private readonly audioLabel: HTMLElement;
+  private readonly introTags: (string | null)[] = [];
   private readonly tmp = new THREE.Vector3();
 
   constructor(
@@ -37,10 +38,18 @@ export class GraffioHud {
     private readonly slots: readonly PlayerSlot[],
     cpuLabels: readonly (string | null)[],
     keys: readonly KeyPair[],
+    touch = false,
   ) {
     this.root = document.createElement('div');
     this.root.className = 'hud';
     container.appendChild(this.root);
+
+    const humans = slots.flatMap((_, i) => (cpuLabels[i] ? [] : [i]));
+    this.introTags = slots.map((slot, i) => {
+      if (cpuLabels[i]) return null;
+      if (touch && humans.length >= 2) return `${slot.name} · ${humans[0] === i ? 'SX' : 'DX'}`;
+      return humans.length === 1 ? `TU · ${slot.name}` : `P${i + 1} · ${slot.name}`;
+    });
 
     slots.forEach((slot, i) => {
       const panel = document.createElement('div');
@@ -95,8 +104,22 @@ export class GraffioHud {
   onEvent(e: GraffioEvent, m: GraffioMatch): void {
     switch (e.type) {
       case 'phase':
-        if (e.phase === 'intro') this.showBanner('Pronti…');
-        else if (e.phase === 'show') {
+        if (e.phase === 'intro') {
+          this.showBanner('Pronti…');
+          this.introTags.forEach((tag, i) => {
+            if (!tag) return;
+            const b = this.bubbles[i];
+            b.el.textContent = tag;
+            b.el.classList.remove('win');
+            b.el.dataset.kind = 'intro';
+            b.el.hidden = false;
+            b.until = Infinity;
+            restartAnimation(b.el, 'pop');
+          });
+        } else if (e.phase === 'show') {
+          this.bubbles.forEach((b) => {
+            if (b.el.dataset.kind === 'intro') b.el.hidden = true;
+          });
           const last = e.round === m.roundCount - 1;
           this.showBanner(last ? 'Ultimo round! Taglia alla tacca!' : 'Taglia alla tacca rossa!');
         } else if (e.phase === 'lift') this.showBanner('');

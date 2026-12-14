@@ -12,6 +12,8 @@ export type MenuItem =
       get: () => number;
       set: (index: number) => void;
       color?: string;
+      /** Etichetta breve accanto al nome (es. lato "SX", "Basso") ricalcolata a ogni render. */
+      tag?: () => string | null;
     }
   | {
       kind: 'slider';

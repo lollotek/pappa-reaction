@@ -26,6 +26,7 @@ export function pappaGame(scene: MatchScene): GameDef<MatchSession> {
           trickyReferee: !demo && req.settings.trickyReferee,
           screenEffects: req.screenEffects,
           showHud: req.showHud,
+          touch: req.touch,
           seed: req.seed,
         },
         realNow,

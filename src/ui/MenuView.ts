@@ -214,7 +214,9 @@ export class MenuView {
     if (item.kind === 'action' && item.accent) cls.push('accent');
     if (item.kind === 'info' && item.wide) cls.push('menu-span');
     const color = 'color' in item && item.color ? ` style="--accent:${item.color}"` : '';
-    const label = `<span class="menu-label">${escape(item.label)}</span>`;
+    const tagText = item.kind === 'choice' ? item.tag?.() : null;
+    const tag = tagText ? ` <span class="menu-tag">${escape(tagText)}</span>` : '';
+    const label = `<span class="menu-label">${escape(item.label)}${tag}</span>`;
     let value = '';
     switch (item.kind) {
       case 'choice':

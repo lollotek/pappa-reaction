@@ -84,4 +84,6 @@ export interface GameDef<S extends GameSession = GameSession> {
   touchControlsHtml: string;
   /** Una riga sui comandi touch di 1 o 2 umani (tag colorati dei gatti). */
   touchHumansHtml(tags: readonly string[]): string;
+  /** Etichetta breve di posizione/lato nel menu Nuova partita (es. "Basso", "SX"). */
+  playerHint?(players: readonly Controller[], touch: boolean, index: number): string | null;
 }

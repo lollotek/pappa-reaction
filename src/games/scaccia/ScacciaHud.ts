@@ -9,6 +9,7 @@ import type { ScacciaScene } from './render/ScacciaScene';
 
 /** Pannello dei punti nell'angolo vicino al lato del gatto. */
 const CORNER: Record<Side, string> = { 0: 'bl', 1: 'br', 2: 'tr', 3: 'tl' };
+const SIDE_LABEL: Record<Side, string> = { 0: 'Basso', 1: 'DX', 2: 'Alto', 3: 'SX' };
 /** Quanto restano le nuvolette "+1" e "−1" (ms). */
 const BUBBLE_MS = 1300;
 /** "VIA!" resta un attimo dopo la partenza. */
@@ -35,6 +36,7 @@ export class ScacciaHud {
   private readonly roundLabel: HTMLElement;
   private readonly finalPanel: HTMLElement;
   private readonly audioLabel: HTMLElement;
+  private readonly introTags: (string | null)[] = [];
   private bannerUntil = Infinity;
   private readonly tmp = new THREE.Vector3();
 
@@ -44,10 +46,20 @@ export class ScacciaHud {
     sides: readonly Side[],
     cpuLabels: readonly (string | null)[],
     keys: readonly KeyPair[],
+    touch = false,
   ) {
     this.root = document.createElement('div');
     this.root.className = 'hud';
     container.appendChild(this.root);
+
+    const humans = slots.flatMap((_, i) => (cpuLabels[i] ? [] : [i]));
+    this.introTags = slots.map((slot, i) => {
+      if (cpuLabels[i]) return null;
+      if (humans.length === 1) return `TU · ${slot.name}`;
+      return touch
+        ? `${slot.name} · ${humans[0] === i ? 'SX' : 'DX'}`
+        : `${slot.name} · ${SIDE_LABEL[sides[i]]}`;
+    });
 
     slots.forEach((slot, i) => {
       const panel = document.createElement('div');
@@ -109,9 +121,17 @@ export class ScacciaHud {
   onEvent(e: ScacciaEvent, m: ScacciaMatch): void {
     switch (e.type) {
       case 'phase':
-        if (e.phase === 'intro') this.showBanner('Pronti…');
-        else if (e.phase === 'play') this.showBanner('VIA!', e.t + GO_MS);
-        else if (e.phase === 'final') this.showFinal(m);
+        if (e.phase === 'intro') {
+          this.showBanner('Pronti…');
+          this.introTags.forEach((tag, i) => {
+            if (tag) this.setIntroBubble(i, tag);
+          });
+        } else if (e.phase === 'play') {
+          this.showBanner('VIA!', e.t + GO_MS);
+          this.bubbles.forEach((b) => {
+            if (b.el.dataset.kind === 'intro') b.until = e.t + GO_MS;
+          });
+        } else if (e.phase === 'final') this.showFinal(m);
         break;
       case 'goal':
         if (e.scorer !== null) this.setBubble(e.scorer, '+1', true, e.t);
@@ -175,6 +195,17 @@ export class ScacciaHud {
         <button type="button" data-final="menu">Menu <kbd class="kbd-only">ESC</kbd></button>
       </div>`;
     this.finalPanel.hidden = false;
+  }
+
+  private setIntroBubble(player: number, text: string): void {
+    const b = this.bubbles[player];
+    if (!b) return;
+    b.el.textContent = text;
+    b.el.classList.remove('win');
+    b.el.dataset.kind = 'intro';
+    b.el.hidden = false;
+    b.until = Infinity;
+    restartAnimation(b.el, 'pop');
   }
 
   private setBubble(player: number, text: string, win: boolean, now: number): void {

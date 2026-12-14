@@ -32,6 +32,7 @@ export class GraffioSession implements GameSession {
           deps.slots,
           request.players.map((c) => (c === 'cpu' ? `CPU ${request.difficulty}` : null)),
           request.settings.keys,
+          request.touch === true,
         )
       : null;
     this.restart(realNow, request.seed);

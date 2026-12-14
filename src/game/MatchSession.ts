@@ -27,6 +27,7 @@ export interface SessionOptions {
   seed?: number;
   /** Demo dietro al menu: niente HUD. */
   showHud: boolean;
+  touch?: boolean;
 }
 
 export interface PappaSessionDeps {
@@ -60,6 +61,7 @@ export class MatchSession implements GameSession {
           deps.slots,
           options.players.map((c) => (c === 'cpu' ? `CPU ${options.difficulty}` : null)),
           options.keys,
+          options.touch === true,
         )
       : null;
     if (this.hud) this.hud.effects = options.screenEffects;

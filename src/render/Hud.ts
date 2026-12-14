@@ -27,7 +27,7 @@ function restartAnimation(el: HTMLElement, cls: string): void {
   el.classList.add(cls);
 }
 
-type BubbleKind = 'time' | 'stun' | 'poop' | 'bench';
+type BubbleKind = 'time' | 'stun' | 'poop' | 'bench' | 'intro';
 
 /** HUD in DOM sopra il canvas: punteggi, banner, nuvolette sopra i gatti, classifica. */
 export class Hud {
@@ -41,6 +41,7 @@ export class Hud {
   private readonly flash: HTMLElement;
   /** Lampo al reveal (si può spegnere dalle Opzioni). */
   effects = true;
+  private readonly introTags: (string | null)[] = [];
   private readonly tmp = new THREE.Vector3();
 
   constructor(
@@ -49,10 +50,18 @@ export class Hud {
     /** Per ogni slot: etichetta CPU (es. "CPU normale") oppure null se umano. */
     cpuLabels: readonly (string | null)[] = [],
     keys: readonly KeyPair[] = slots.map((s) => s.keys),
+    touch = false,
   ) {
     this.root = document.createElement('div');
     this.root.className = 'hud';
     container.appendChild(this.root);
+
+    const humans = slots.flatMap((_, i) => (cpuLabels[i] ? [] : [i]));
+    this.introTags = slots.map((slot, i) => {
+      if (cpuLabels[i]) return null;
+      if (touch && humans.length >= 2) return `${slot.name} · ${humans[0] === i ? 'SX' : 'DX'}`;
+      return humans.length === 1 ? `TU · ${slot.name}` : `P${i + 1} · ${slot.name}`;
+    });
 
     const corners = ['tl', 'tr', 'bl', 'br'];
     slots.forEach((slot, i) => {
@@ -118,11 +127,19 @@ export class Hud {
             ? 'Spareggio'
             : `Round ${e.round} / ${m.config.roundCount}`;
           this.bubbles.forEach((_, i) => {
-            if (m.players[i].active) this.hideBubble(i);
-            else this.setBubble(i, m.suddenDeath ? 'fuori' : 'SALTA IL TURNO', 'bench');
+            if (!m.players[i].active) {
+              this.setBubble(i, m.suddenDeath ? 'fuori' : 'SALTA IL TURNO', 'bench');
+            } else if (e.round === 1 && !m.suddenDeath && this.introTags[i]) {
+              this.setBubble(i, this.introTags[i]!, 'intro');
+            } else {
+              this.hideBubble(i);
+            }
           });
         } else if (e.phase === 'circling') {
           this.showBanner('');
+          this.bubbles.forEach((b, i) => {
+            if (b.dataset.kind === 'intro') this.hideBubble(i);
+          });
         } else if (e.phase === 'dash' && this.effects) {
           // Lampo nello stesso frame in cui si apre il coperchio: aiuta anche senza audio.
           restartAnimation(this.flash, 'on');

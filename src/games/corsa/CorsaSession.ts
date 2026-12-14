@@ -41,6 +41,7 @@ export class CorsaSession implements GameSession {
           request.players.map((c) => (c === 'cpu' ? `CPU ${request.difficulty}` : null)),
           request.settings.keys,
           request.settings.lapCount,
+          request.touch === true,
         )
       : null;
     this.restart(realNow, request.seed);

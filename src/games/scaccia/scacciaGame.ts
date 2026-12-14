@@ -1,8 +1,11 @@
 import { TARGET_OPTIONS } from '../../config/settings';
 import type { GameDef } from '../../game/GameDef';
+import { assignSides, type Side } from './core/ScacciaMatch';
 import type { ScacciaScene } from './render/ScacciaScene';
 import { ScacciaSession } from './ScacciaSession';
 import { scacciaTuning } from './tuning';
+
+const SIDE_HINT: Record<Side, string> = { 0: 'Basso', 1: 'DX', 2: 'Alto', 3: 'SX' };
 
 const minutes = scacciaTuning.match.timeLimit / 60;
 
@@ -80,5 +83,10 @@ export function scacciaGame(scene: ScacciaScene): GameDef<ScacciaSession> {
         ? `<p class="menu-keys">${tags[0]} striscia a sinistra · SMASH a destra</p>`
         : `<p class="menu-keys">${tags[0]} comandi e gatto a sinistra · ${tags[1]} a destra</p>
       <p class="menu-text">Al massimo 2 giocatori con i comandi touch.</p>`,
+
+    playerHint: (players, touch, index) => {
+      if (players[index] !== 'human') return null;
+      return SIDE_HINT[assignSides(players, touch)[index]];
+    },
   };
 }
