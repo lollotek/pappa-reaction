@@ -1,4 +1,4 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import {
   WALL_H,
   WALL_W,
@@ -94,4 +94,82 @@ function stocking(p: Painter, x: number, color: string): void {
   p.rect(x + 7, 21, 3, 3, '#f4efe4');
   p.rect(x + 3, 15, 1, 1, SNOW);
   p.rect(x + 4, 18, 1, 1, SNOW);
+}
+
+/** Prato innevato: neve con ombre azzurrine e qualche ciuffo d'erba che spunta. Da ripetere. */
+export function snowyGrassTexture(): THREE.CanvasTexture {
+  const snow = ['#eef3f8', '#e6edf5', '#f6f9fc'];
+  const tex = makeCanvasTexture(64, 64, (p) => {
+    for (let y = 0; y < 64; y++) {
+      for (let x = 0; x < 64; x++) {
+        const n = hash(x >> 2, y >> 2, 81);
+        p.dot(x, y, snow[Math.floor(n * snow.length)]);
+      }
+    }
+    // Avvallamenti più freddi.
+    for (let k = 0; k < 6; k++) {
+      const x = hash(k, 1, 82) * 64;
+      const y = hash(k, 2, 82) * 64;
+      p.ellipse(x, y, 6, 2, '#d5e0ec');
+    }
+    // Ciuffi d'erba e sassolini che spuntano.
+    for (let k = 0; k < 18; k++) {
+      const x = Math.floor(hash(k, 3, 83) * 63);
+      const y = Math.floor(hash(k, 4, 83) * 62);
+      p.rect(x, y, 1, 2, k % 3 ? '#5f8a4a' : '#7d9a6a');
+      if (k % 2) p.dot(x + 1, y + 1, '#4f7a3f');
+    }
+  });
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+/** Fondale del giardino d'inverno: cielo grigio, abeti innevati, siepe e steccato con la neve. */
+export function snowyGardenBackTexture(): THREE.CanvasTexture {
+  return makeCanvasTexture(256, 64, (p) => {
+    for (let y = 0; y < 64; y++) p.rect(0, y, 256, 1, y < 14 ? '#aab9cc' : '#c2cfdd');
+    // Abeti lontani, con la neve sui rami.
+    for (const [cx, h] of [
+      [14, 24],
+      [44, 20],
+      [76, 28],
+      [112, 22],
+      [150, 27],
+      [186, 21],
+      [222, 26],
+      [248, 19],
+    ] as const) {
+      const top = 40 - h;
+      for (let i = 0; i < h; i++) {
+        const w = Math.round(1 + i * 0.42);
+        p.rect(cx - w, top + i, w * 2 + 1, 1, i % 6 === 0 ? SNOW : '#2f5a3e');
+        if (i % 6 === 1) p.rect(cx - w + 1, top + i, w, 1, SNOW_SHADE);
+      }
+      p.dot(cx, top - 1, SNOW);
+    }
+    // Siepe con la neve sopra.
+    for (let x = 0; x < 256; x++) {
+      const top = 34 + Math.round(hash(x >> 2, 0, 41) * 3);
+      for (let y = top; y < 46; y++) p.dot(x, y, hash(x, y, 42) < 0.25 ? '#355f3a' : '#43744a');
+      p.rect(x, top - 1, 1, 3, hash(x, 5, 43) < 0.3 ? SNOW_SHADE : SNOW);
+    }
+    // Steccato: legno più scuro (bagnato), neve sulle punte e sulle traverse.
+    p.rect(0, 46, 256, 18, '#9b7248');
+    for (let x = 0; x < 256; x += 8) {
+      p.rect(x, 40, 7, 24, '#b38654');
+      p.rect(x, 40, 1, 24, '#c99a64');
+      p.rect(x + 6, 40, 1, 24, '#80592f');
+      p.rect(x, 38, 7, 2, SNOW);
+      p.rect(x + 2, 37, 3, 1, SNOW);
+    }
+    p.rect(0, 47, 256, 2, '#7a522c');
+    p.rect(0, 46, 256, 1, SNOW);
+    p.rect(0, 57, 256, 2, '#7a522c');
+    p.rect(0, 56, 256, 1, SNOW_SHADE);
+    // Cumulo di neve ai piedi dello steccato.
+    for (let x = 0; x < 256; x++) {
+      const h = 2 + Math.round(hash(x >> 3, 9, 44) * 3);
+      p.rect(x, 64 - h, 1, h, x % 9 ? SNOW : SNOW_SHADE);
+    }
+  });
 }

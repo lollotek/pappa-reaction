@@ -3,15 +3,14 @@ import type { PlayerSlot } from '../../../config/controls';
 import { Arena } from '../../../render/Arena';
 import { CatModel, type CatPose } from '../../../render/CatModel';
 import { DUST_DIRT, Fx } from '../../../render/Fx';
+import { snowman } from '../../../render/christmas/decor';
+import { showInSeason } from '../../../render/christmas/seasonal';
 import {
   bigPlant,
-  bush,
   flowerPot,
   playerArrow,
   SPRITE_PX_PER_UNIT,
-  sunflower,
   yarnBall,
-  type Sprite,
 } from '../../../render/generative/sprites';
 import type { CorsaEvent, CorsaMatch, Trap } from '../core/CorsaMatch';
 import type { Vec } from '../core/track';
@@ -149,6 +148,7 @@ export class CorsaScene {
       this.placeArrow(c, i, now);
     });
     this.updateTraps(now, m);
+    this.arena.animate(now);
     this.arena.faceCamera(this.camera);
     this.fx.update(dt, this.camera);
     this.updateCamera(now);
@@ -350,24 +350,43 @@ export class CorsaScene {
       list.forEach((mat, k) => mesh.setMatrixAt(k, mat));
       this.scene.add(mesh);
     });
+
+    // Natale: neve sulla testa dei paletti e sulla traversa alta.
+    const snow = flat('#f4f7fb');
+    const caps = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.2, 0.07, 0.2).translate(0, 0.34, 0),
+      snow,
+      posts.length,
+    );
+    posts.forEach((mat, k) => caps.setMatrixAt(k, mat));
+    const topSnow = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.09, 0.04, 1).translate(0, 0.06, 0),
+      snow,
+      rails[1].length,
+    );
+    rails[1].forEach((mat, k) => topSnow.setMatrixAt(k, mat));
+    for (const mesh of [caps, topSnow]) {
+      showInSeason(mesh, 'natale');
+      this.scene.add(mesh);
+    }
   }
 
   /** Cespugli e fiori attorno alla pista (lontano dagli angoli dell'HUD). */
   private buildDecor(): void {
     // Le posizioni sono nello spazio della scena; l'arena è spostata di GARDEN_SHIFT.
-    const put = (s: Sprite, x: number, z: number, scale = 1) =>
-      this.arena.placeSprite(s, x, z - GARDEN_SHIFT, scale);
-    put(bush(), -7.4, -6.3, 1.3);
-    put(sunflower(), -4.8, -6.4);
-    put(sunflower(), -4.2, -6.5, 0.85);
-    put(bigPlant(), 3.6, -6.4);
-    put(bush(), 7.6, -6.3, 1.2);
-    put(flowerPot('#f2a03d'), 9.3, -1.2);
-    put(bush(), -9.4, 1.3, 0.9);
-    put(flowerPot('#e86a8a'), -9.2, -2.6);
-    put(yarnBall('#e2574c'), 9.2, 2.8);
-    put(sunflower(), -9.0, 4.6, 0.9);
-    put(bush(), 9.0, 5.0, 0.9);
+    // A Natale: cespugli innevati, abeti al posto dei girasoli, pupazzi di neve.
+    const g = this.arena.gardenPlacer(-GARDEN_SHIFT);
+    g.bush(-7.4, -6.3, 1.3);
+    g.sunflower(-4.8, -6.4);
+    g.sunflower(-4.2, -6.5, 0.85);
+    g.swap(bigPlant(), snowman(), 3.6, -6.4);
+    g.bush(7.6, -6.3, 1.2);
+    g.swap(flowerPot('#f2a03d'), null, 9.3, -1.2);
+    g.bush(-9.4, 1.3, 0.9);
+    g.swap(flowerPot('#e86a8a'), snowman(), -9.2, -2.6, 0.8);
+    g.place(yarnBall('#e2574c'), 9.2, 2.8);
+    g.sunflower(-9.0, 4.6, 0.9);
+    g.bush(9.0, 5.0, 0.9);
   }
 
   private createCat(slot: PlayerSlot): CatVisual {

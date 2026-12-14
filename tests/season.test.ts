@@ -7,6 +7,7 @@ import {
   resolveSeason,
   setSeason,
 } from '../src/config/season';
+import { mapsForSeason } from '../src/render/Arena';
 import { defaultSettings, loadSettings, type KeyValueStore } from '../src/config/settings';
 
 const day = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h);
@@ -71,5 +72,12 @@ describe('opzione Tema', () => {
     expect(defaultSettings(playerSlots).theme).toBe('auto');
     expect(loadSettings(store({ theme: 'natale' }), playerSlots).theme).toBe('natale');
     expect(loadSettings(store({ theme: 'pasqua' }), playerSlots).theme).toBe('auto');
+  });
+});
+
+describe('mappe di Pappa per stagione', () => {
+  it('a Natale il balcone con la piscinetta non esce', () => {
+    expect(mapsForSeason('natale')).toEqual(['salotto', 'giardino']);
+    expect(mapsForSeason(null)).toEqual(['salotto', 'balcone', 'giardino']);
   });
 });

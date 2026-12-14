@@ -1,8 +1,21 @@
 import * as THREE from 'three';
 import { animateContent, createBowlContents } from './BowlContents';
-import { christmasTree, poinsettia, presents } from './christmas/decor';
+import type { Season } from '../config/season';
+import {
+  christmasTree,
+  poinsettia,
+  presents,
+  snowman,
+  snowyBush,
+  snowyPine,
+} from './christmas/decor';
 import { seasonalMap, showInSeason } from './christmas/seasonal';
-import { christmasWallTexture } from './christmas/textures';
+import { Snowfall } from './christmas/snow';
+import {
+  christmasWallTexture,
+  snowyGardenBackTexture,
+  snowyGrassTexture,
+} from './christmas/textures';
 import {
   balconyWallTexture,
   dirtTexture,
@@ -47,6 +60,13 @@ const FOOD_Y = 0.3;
 /** Mappe: salotto (tappeto), balcone (piscinetta gonfiabile), giardino (sterrato nel prato). */
 export const ARENA_MAPS = ['salotto', 'balcone', 'giardino'] as const;
 export type ArenaMap = (typeof ARENA_MAPS)[number];
+/** Mappe solo estive: il balcone con la piscinetta a Natale non esce. */
+export const SUMMER_ONLY_MAPS: readonly ArenaMap[] = ['balcone'];
+
+/** Mappe che possono uscire a caso nella stagione data. */
+export function mapsForSeason(season: Season | null): ArenaMap[] {
+  return ARENA_MAPS.filter((m) => season !== 'natale' || !SUMMER_ONLY_MAPS.includes(m));
+}
 
 /** Piscinetta: raggio dell'acqua, del salsicciotto gonfiabile e livello dell'acqua. */
 export const POOL_RADIUS = 4.05;
@@ -69,6 +89,8 @@ export class Arena {
   private readonly billboards: THREE.Mesh[] = [];
   /** Galleggianti che dondolano sull'acqua (solo balcone). */
   private readonly floaters: { obj: THREE.Object3D; phase: number }[] = [];
+  /** Nevicata all'aperto (solo a Natale). */
+  private snow: Snowfall | null = null;
 
   /**
    * `bare`: solo l'ambiente (pavimento, parete, decori), senza tappeto rotondo,
@@ -108,6 +130,7 @@ export class Arena {
 
   /** Animazioni d'ambiente (dondolio dei galleggianti). */
   animate(now: number): void {
+    this.snow?.update(now);
     for (const f of this.floaters) {
       f.obj.position.y = WATER_Y - 0.05 + Math.sin(now * 0.002 + f.phase) * 0.03;
       f.obj.rotation.z = Math.sin(now * 0.0016 + f.phase) * 0.08;
@@ -169,17 +192,19 @@ export class Arena {
   private buildGarden(): void {
     const grassTex = grassTexture();
     grassTex.repeat.set(10, 10);
-    const lawn = new THREE.Mesh(
-      new THREE.PlaneGeometry(40, 40),
-      new THREE.MeshLambertMaterial({ map: grassTex }),
-    );
+    const lawnMat = new THREE.MeshLambertMaterial();
+    seasonalMap(lawnMat, grassTex, () => {
+      const snowTex = snowyGrassTexture();
+      snowTex.repeat.set(10, 10);
+      return snowTex;
+    });
+    const lawn = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), lawnMat);
     lawn.rotation.x = -Math.PI / 2;
     lawn.position.y = -0.01;
 
-    const back = new THREE.Mesh(
-      new THREE.PlaneGeometry(32, 8),
-      new THREE.MeshLambertMaterial({ map: gardenBackTexture() }),
-    );
+    const backMat = new THREE.MeshLambertMaterial();
+    seasonalMap(backMat, gardenBackTexture(), snowyGardenBackTexture);
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(32, 8), backMat);
     back.position.set(0, 4, -5.7);
 
     // Spiazzo un po' più largo del tappeto, con il bordo che sfuma nell'erba.
@@ -189,6 +214,8 @@ export class Arena {
     );
     dirt.rotation.x = -Math.PI / 2;
     this.group.add(lawn, back);
+    this.snow = new Snowfall({ minX: -12, maxX: 12, minZ: -5.6, maxZ: 9, top: 9 });
+    this.group.add(this.snow.points);
     if (this.options.dirt !== false) this.group.add(dirt);
   }
 
@@ -443,20 +470,39 @@ export class Arena {
   }
 
   private buildGardenDecor(): void {
-    const place = (s: Sprite, x: number, z: number, scale = 1) => this.placeSprite(s, x, z, scale);
+    const g = this.gardenPlacer();
     // Lungo lo steccato.
-    place(bush(), -6.8, -5.2, 1.3);
-    place(sunflower(), -4.9, -5.4);
-    place(sunflower(), -4.3, -5.5, 0.85);
-    place(bigPlant(), 4.8, -5.3);
-    place(bush(), 6.9, -5.1, 1.2);
+    g.bush(-6.8, -5.2, 1.3);
+    g.sunflower(-4.9, -5.4);
+    g.sunflower(-4.3, -5.5, 0.85);
+    g.swap(bigPlant(), snowman(), 4.8, -5.3);
+    g.bush(6.9, -5.1, 1.2);
     // Sul prato, attorno allo sterrato (lontano dagli angoli dell'HUD).
-    place(bush(), -7.0, -1.4);
-    place(flowerPot('#f2a03d'), 6.8, -1.8);
-    place(sunflower(), 7.1, -3.4, 0.9);
-    place(flowerPot('#e86a8a'), -7.0, 2.4);
-    place(bush(), 7.0, 2.6, 0.9);
-    place(yarnBall('#e2574c'), -5.8, 4.6);
+    g.bush(-7.0, -1.4);
+    g.swap(flowerPot('#f2a03d'), null, 6.8, -1.8);
+    g.sunflower(7.1, -3.4, 0.9);
+    g.swap(flowerPot('#e86a8a'), snowman(), -7.0, 2.4, 0.8);
+    g.bush(7.0, 2.6, 0.9);
+    this.placeSprite(yarnBall('#e2574c'), -5.8, 4.6);
+  }
+
+  /**
+   * Decori del giardino che d'inverno cambiano: cespugli innevati, abeti al
+   * posto dei girasoli. `dz` sposta tutto (Corsa pazza ha l'arena spostata).
+   */
+  gardenPlacer(dz = 0) {
+    const place = (s: Sprite, x: number, z: number, scale = 1) =>
+      this.placeSprite(s, x, z + dz, scale);
+    const swap = (normal: Sprite, xmas: Sprite | null, x: number, z: number, scale = 1) => {
+      showInSeason(place(normal, x, z, scale), null);
+      if (xmas) showInSeason(place(xmas, x, z, scale), 'natale');
+    };
+    return {
+      place,
+      swap,
+      bush: (x: number, z: number, scale = 1) => swap(bush(), snowyBush(), x, z, scale),
+      sunflower: (x: number, z: number, scale = 1) => swap(sunflower(), snowyPine(), x, z, scale),
+    };
   }
 
   private buildBalconyDecor(): void {

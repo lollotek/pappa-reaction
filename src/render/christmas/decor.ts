@@ -101,3 +101,81 @@ export function poinsettia(): Sprite {
     p.rect(4, 18, 2, 6, '#f2d77a');
   });
 }
+
+const SNOW = '#f4f7fb';
+const SNOW_SHADE = '#c9d6e6';
+
+/** Cespuglio con un cappuccio di neve (stessa sagoma di `bush`). */
+export function snowyBush(): Sprite {
+  return sprite(30, 22, (p) => {
+    p.ellipse(15, 13, 14.5, 9, '#244a2a');
+    p.ellipse(15, 13, 13.5, 8, '#3a6e3e');
+    p.ellipse(9, 12, 6, 4, '#477f48');
+    p.ellipse(20, 11, 6, 4, '#4a8248');
+    // Neve sopra.
+    p.ellipse(15, 7, 12, 3.5, SNOW_SHADE);
+    p.ellipse(14, 6, 11, 3, SNOW);
+    p.ellipse(8, 8, 4, 2, SNOW);
+    p.ellipse(22, 8, 4, 2, SNOW);
+    p.rect(6, 10, 2, 2, '#d8433f');
+    p.rect(21, 13, 2, 2, '#d8433f');
+  });
+}
+
+/** Abete piccolo con la neve sui rami. */
+export function snowyPine(): Sprite {
+  return sprite(22, 40, (p) => {
+    p.rect(10, 34, 3, 6, '#6b4423');
+    const tiers: [number, number, number][] = [
+      [35, 10, 12],
+      [25, 8, 11],
+      [15, 5, 10],
+    ];
+    for (const [bottom, half, height] of tiers) {
+      for (let i = 0; i < height; i++) {
+        const w = Math.max(1, Math.round((half * (i + 1)) / height));
+        const y = bottom - height + i;
+        p.rect(11 - w - 1, y, w * 2 + 2, 1, '#1d4428');
+        p.rect(11 - w, y, w * 2, 1, '#2f6b3a');
+      }
+      // Neve sul bordo del piano e sulle punte.
+      p.rect(11 - half, bottom - 2, half * 2, 2, SNOW);
+      p.rect(11 - half + 1, bottom - 1, half - 1, 1, SNOW_SHADE);
+    }
+    p.rect(10, 5, 2, 2, SNOW);
+  });
+}
+
+/** Pupazzo di neve con cilindro, sciarpa rossa e naso a carota. */
+export function snowman(): Sprite {
+  return sprite(24, 36, (p) => {
+    p.ellipse(12, 28, 9.5, 7.5, SNOW_SHADE);
+    p.ellipse(11.5, 27.5, 9, 7, SNOW);
+    p.ellipse(12, 16, 6.5, 5.5, SNOW_SHADE);
+    p.ellipse(11.5, 15.5, 6, 5, SNOW);
+    // Testa.
+    p.ellipse(12, 8, 5, 4.5, SNOW_SHADE);
+    p.ellipse(11.5, 7.5, 4.5, 4, SNOW);
+    p.dot(10, 7, OUTLINE);
+    p.dot(13, 7, OUTLINE);
+    p.rect(12, 9, 4, 1, '#f08a2c');
+    p.dot(15, 8, '#f08a2c');
+    // Cilindro.
+    p.rect(7, 3, 10, 1, OUTLINE);
+    p.rect(8, 0, 8, 3, OUTLINE);
+    p.rect(8, 2, 8, 1, '#d8323c');
+    // Sciarpa.
+    p.rect(7, 11, 10, 2, '#d8323c');
+    p.rect(14, 13, 2, 5, '#a8222c');
+    // Bottoni e braccia di legno.
+    p.dot(12, 15, OUTLINE);
+    p.dot(12, 18, OUTLINE);
+    p.dot(12, 25, OUTLINE);
+    for (let i = 0; i < 5; i++) {
+      p.dot(5 - i, 15 - i, '#6b4423');
+      p.dot(18 + i, 15 - i, '#6b4423');
+    }
+    p.dot(1, 10, '#6b4423');
+    p.dot(22, 10, '#6b4423');
+  });
+}

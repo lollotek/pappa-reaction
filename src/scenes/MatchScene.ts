@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { PlayerSlot } from '../config/controls';
 import type { MatchMachine, RoundEvent } from '../core/MatchMachine';
-import { ARENA_MAPS, Arena, WATER_Y, type ArenaMap } from '../render/Arena';
+import { currentSeason, isChristmas, onSeasonChange } from '../config/season';
+import { Arena, WATER_Y, mapsForSeason, type ArenaMap } from '../render/Arena';
 import { CatModel, type CatPose } from '../render/CatModel';
 import { DUST_DIRT, DUST_RUG, Fx } from '../render/Fx';
 import { playerArrow, SPRITE_PX_PER_UNIT } from '../render/generative/sprites';
@@ -37,6 +38,8 @@ const SKY: Record<ArenaMap, string> = {
   balcone: '#8cc6ea',
   giardino: '#8cc6ea',
 };
+/** Cielo d'inverno, grigio-azzurro. */
+const WINTER_SKY = '#b4c3d4';
 /** Balcone: il terzo classificato non deve finire sul bordo gonfiabile. */
 const POOL_FINAL_SPOTS: [number, number][] = [
   [-2.6, 2.4],
@@ -111,6 +114,7 @@ export class MatchScene {
     sun.position.set(3, 10, 7);
     this.scene.add(sun, this.fx.group);
     this.useArena(this.forcedMap ?? this.randomMap());
+    onSeasonChange(() => this.paintSky());
 
     slots.forEach((slot) => this.runners.push(this.createRunner(slot)));
     this.fitCamera();
@@ -220,7 +224,7 @@ export class MatchScene {
 
   /** Mappa a caso, diversa da quella attuale quando possibile. */
   private randomMap(): ArenaMap {
-    const others = ARENA_MAPS.filter((id) => id !== this.arena.map);
+    const others = mapsForSeason(currentSeason()).filter((id) => id !== this.arena.map);
     return others[Math.floor(Math.random() * others.length)] ?? this.arena.map;
   }
 
@@ -238,7 +242,13 @@ export class MatchScene {
     this.scene.remove(this.arena.group);
     this.arena = this.arenaFor(map);
     this.scene.add(this.arena.group);
-    (this.scene.background as THREE.Color).set(SKY[map]);
+    this.paintSky();
+  }
+
+  private paintSky(): void {
+    const map = this.arena.map;
+    const winter = isChristmas() && map !== 'salotto';
+    (this.scene.background as THREE.Color).set(winter ? WINTER_SKY : SKY[map]);
   }
 
   /** Polvere sul tappeto o sulla terra, spruzzi nella piscinetta. */
