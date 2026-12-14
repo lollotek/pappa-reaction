@@ -56,6 +56,7 @@ export class GraffioHud {
       const panel = document.createElement('div');
       panel.className = `gk-col ${isCpu ? 'is-cpu' : 'is-human'}`;
       panel.style.setProperty('--badge', slot.badgeColor);
+      if (slot.lightBadge) panel.dataset.lightBadge = '';
       panel.innerHTML = `
         <span class="hud-badge">${isCpu ? 'CPU' : `P${i + 1}`}</span>
         <span class="gk-score hud-score">0</span>
@@ -72,6 +73,7 @@ export class GraffioHud {
       const bubble = document.createElement('div');
       bubble.className = 'hud-bubble';
       bubble.style.setProperty('--badge', slot.badgeColor);
+      if (slot.lightBadge) bubble.dataset.lightBadge = '';
       bubble.hidden = true;
       this.root.appendChild(bubble);
       this.bubbles.push({ el: bubble, until: 0 });

@@ -69,6 +69,7 @@ export class Hud {
       const panel = document.createElement('div');
       panel.className = `hud-panel ${corners[i]} ${isCpu ? 'is-cpu' : 'is-human'}`;
       panel.style.setProperty('--badge', slot.badgeColor);
+      if (slot.lightBadge) panel.dataset.lightBadge = '';
       panel.innerHTML = `
         <span class="hud-badge">${isCpu ? 'CPU' : `P${i + 1}`}</span>
         <span class="hud-name">${slot.name}</span>
@@ -85,6 +86,7 @@ export class Hud {
       const bubble = document.createElement('div');
       bubble.className = 'hud-bubble';
       bubble.style.setProperty('--badge', slot.badgeColor);
+      if (slot.lightBadge) bubble.dataset.lightBadge = '';
       bubble.hidden = true;
       this.root.appendChild(bubble);
       this.bubbles.push(bubble);

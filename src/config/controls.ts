@@ -11,6 +11,8 @@ export interface PlayerSlot {
   /** 0/1: distingue i due gatti della stessa razza (macchie, riflessi). */
   variant: 0 | 1;
   badgeColor: string;
+  /** True per colori chiari (es. giallo di Mariù): usa testo scuro sul badge per leggibilità. */
+  lightBadge?: boolean;
   /** Tasti predefiniti: scatto/smash, finta, direzioni (su e giù per ora senza tasto). */
   keys: KeyPair;
 }
@@ -46,6 +48,7 @@ export const playerSlots: readonly PlayerSlot[] = [
     breed: 'nero_pelolungo',
     variant: 1,
     badgeColor: '#e0b83b',
+    lightBadge: true,
     keys: {
       dash: 'ArrowUp',
       fake: 'ArrowDown',

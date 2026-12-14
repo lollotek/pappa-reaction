@@ -8,8 +8,8 @@ import type { CorsaEvent, CorsaMatch } from './core/CorsaMatch';
 import type { CorsaScene } from './render/CorsaScene';
 import { corsaTuning } from './tuning';
 
-/** Pannello di ogni gatto in un angolo, nell'ordine degli slot. */
-const CORNER = ['bl', 'br', 'tl', 'tr'] as const;
+/** Pannello di ogni giocatore umano in un angolo (stesso ordine di Pappa Reaction). */
+const CORNER = ['tl', 'tr', 'bl', 'br'] as const;
 /** Quanto restano le nuvolette (ms). */
 const BUBBLE_MS = 1300;
 /** "VIA!" e "ULTIMO GIRO!" restano un attimo. */
@@ -31,13 +31,13 @@ const ordinal = (n: number) => `${n}°`;
 
 /**
  * HUD di Corsa pazza: nell'isola al centro la classifica live e il giro, negli
- * angoli un pannello per gatto con posizione e cacchette in riserva.
+ * angoli i pannelli dei soli giocatori umani (posizione, cacchette e tasti).
  */
 export class CorsaHud {
   private readonly root: HTMLElement;
-  private readonly panels: HTMLElement[] = [];
-  private readonly places: HTMLElement[] = [];
-  private readonly dots: HTMLElement[] = [];
+  private readonly panels: (HTMLElement | null)[] = [];
+  private readonly places: (HTMLElement | null)[] = [];
+  private readonly dots: (HTMLElement | null)[] = [];
   private readonly bubbles: { el: HTMLElement; until: number }[] = [];
   private readonly board: HTMLElement;
   private readonly boardRows: HTMLElement;
@@ -69,33 +69,39 @@ export class CorsaHud {
       return humans.length === 1 ? `TU · ${slot.name}` : `P${i + 1} · ${slot.name}`;
     });
 
+    let humanCorner = 0;
     slots.forEach((slot, i) => {
       const isCpu = Boolean(cpuLabels[i]);
-      const panel = document.createElement('div');
-      panel.className = `hud-panel ${CORNER[i % CORNER.length]} ${isCpu ? 'is-cpu' : 'is-human'}`;
-      panel.style.setProperty('--badge', slot.badgeColor);
-      const k = keys[i];
-      const arrows = (['up', 'left', 'down', 'right'] as const)
-        .map((d) => `<kbd>${keyLabel(k[d]) || '–'}</kbd>`)
-        .join('');
-      panel.innerHTML = `
-        <span class="hud-badge">${isCpu ? 'CPU' : `P${i + 1}`}</span>
-        <span class="hud-name">${slot.name}</span>
-        <span class="hud-score">–</span>
-        <span class="hud-key corsa-traps"></span>
-        <span class="hud-key">${
-          cpuLabels[i]
-            ? `<span class="hud-cpu">${cpuLabels[i]}</span>`
-            : `<span class="kbd-only">${arrows} cacca <kbd>${keyLabel(k.dash)}</kbd></span>`
-        }</span>`;
-      this.root.appendChild(panel);
-      this.panels.push(panel);
-      this.places.push(panel.querySelector('.hud-score')!);
-      this.dots.push(panel.querySelector('.corsa-traps')!);
+      if (isCpu) {
+        this.panels.push(null);
+        this.places.push(null);
+        this.dots.push(null);
+      } else {
+        const corner = touch ? CORNER[humanCorner++ % CORNER.length] : CORNER[i % CORNER.length];
+        const panel = document.createElement('div');
+        panel.className = `hud-panel ${corner} is-human`;
+        panel.style.setProperty('--badge', slot.badgeColor);
+        if (slot.lightBadge) panel.dataset.lightBadge = '';
+        const k = keys[i];
+        const arrows = (['up', 'left', 'down', 'right'] as const)
+          .map((d) => `<kbd>${keyLabel(k[d]) || '–'}</kbd>`)
+          .join('');
+        panel.innerHTML = `
+          <span class="hud-badge">P${i + 1}</span>
+          <span class="hud-name">${slot.name}</span>
+          <span class="hud-score">–</span>
+          <span class="hud-key corsa-traps"></span>
+          <span class="hud-key"><span class="kbd-only">${arrows} cacca <kbd>${keyLabel(k.dash)}</kbd></span></span>`;
+        this.root.appendChild(panel);
+        this.panels.push(panel);
+        this.places.push(panel.querySelector('.hud-score')!);
+        this.dots.push(panel.querySelector('.corsa-traps')!);
+      }
 
       const bubble = document.createElement('div');
       bubble.className = 'hud-bubble';
       bubble.style.setProperty('--badge', slot.badgeColor);
+      if (slot.lightBadge) bubble.dataset.lightBadge = '';
       bubble.hidden = true;
       this.root.appendChild(bubble);
       this.bubbles.push({ el: bubble, until: 0 });
@@ -172,16 +178,20 @@ export class CorsaHud {
     if (now > this.bannerUntil) this.showBanner('');
 
     const order = m.ranking();
-    order.forEach((p, rank) => (this.places[p].textContent = ordinal(rank + 1)));
+    order.forEach((p, rank) => {
+      if (this.places[p]) this.places[p].textContent = ordinal(rank + 1);
+    });
     m.runners.forEach((r, i) => {
+      const dotEl = this.dots[i];
+      if (!dotEl) return;
       const n = corsaTuning.trap.max;
       const html = Array.from(
         { length: n },
         (_, k) => `<i class="${k < r.traps ? 'on' : ''}"></i>`,
       ).join('');
-      if (this.dots[i].dataset.html !== html) {
-        this.dots[i].innerHTML = html;
-        this.dots[i].dataset.html = html;
+      if (dotEl.dataset.html !== html) {
+        dotEl.innerHTML = html;
+        dotEl.dataset.html = html;
       }
     });
 
@@ -192,10 +202,11 @@ export class CorsaHud {
       this.rankKey = key;
       this.boardLap.textContent = m.phase === 'final' ? '' : `GIRO ${lap}/${this.laps}`;
       this.boardRows.innerHTML = order
-        .map(
-          (p, rank) =>
-            `<li style="--badge:${this.slots[p].badgeColor}"><b>${rank + 1}</b><span>${this.slots[p].name}</span></li>`,
-        )
+        .map((p, rank) => {
+          const slot = this.slots[p];
+          const light = slot.lightBadge ? ' data-light-badge' : '';
+          return `<li style="--badge:${slot.badgeColor}"${light}><b>${rank + 1}</b><span>${slot.name}</span></li>`;
+        })
         .join('');
     }
     // La classifica sta nell'isola al centro della pista.

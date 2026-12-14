@@ -1604,6 +1604,14 @@ body.game-corsa.touch-mode .hud .hud-banner {
   display: none;
 }
 
+/* Contrasto accessibile per badge chiari (es. il giallo di Mariù). */
+[data-light-badge] .hud-badge,
+.hud-bubble[data-kind='intro'][data-light-badge],
+.corsa-rows li[data-light-badge] b {
+  color: #1a1522;
+  text-shadow: none;
+}
+
 /* Gioco aperto sopra l'hub senza cambiare pagina (lo schermo intero resta). */
 .hub-game {
   position: fixed;
