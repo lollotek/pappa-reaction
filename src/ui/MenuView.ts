@@ -16,6 +16,10 @@ export type MenuInput = 'key' | 'mouse' | 'touch';
 export class MenuView {
   readonly root: HTMLElement;
   private model: MenuModel | null = null;
+  /** Un dito o un tasto del mouse è appoggiato sul menu: niente ridisegni. */
+  private holding = false;
+  /** Un `render` chiesto durante la pressione, da fare al rilascio. */
+  private pendingRender = false;
 
   constructor(
     container: HTMLElement,
@@ -44,8 +48,10 @@ export class MenuView {
       }
     });
     // Clic gestito con pointerdown/pointerup e identificato dall'indice della voce,
-    // non dall'elemento: se il menu viene ridisegnato tra pressione e rilascio
-    // (es. l'audio si sblocca al primo clic) l'evento `click` andrebbe perso.
+    // non dall'elemento. In più, finché il dito è appoggiato il menu non si
+    // ridisegna (vedi `render`): col touch il `pointerup` va all'elemento del
+    // `pointerdown` e, se fosse sostituito (es. l'audio si sblocca al primo
+    // tocco e avvisa l'App), arriverebbe a un nodo staccato e il tocco andrebbe perso.
     let pressed: { index: number; dir: string | undefined } | null = null;
     const hit = (e: PointerEvent) => {
       const target = e.target as HTMLElement;
@@ -57,15 +63,30 @@ export class MenuView {
       };
     };
     let pressedEl: HTMLElement | null = null;
-    const release = () => {
+    const unpress = () => {
       pressedEl?.classList.remove('pressed');
       pressedEl = null;
     };
+    const release = () => {
+      unpress();
+      this.holding = false;
+      if (this.pendingRender) this.render();
+    };
+    // In cattura su window e registrato prima dei listener dell'App: il blocco
+    // vale già per i ridisegni chiesti da questo stesso pointerdown (passaggio
+    // alla modalità touch al primo tocco, sblocco dell'audio).
+    window.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (e.button === 0 && this.root.contains(e.target as Node)) this.holding = true;
+      },
+      { capture: true },
+    );
     this.root.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       this.setInput(e.pointerType === 'mouse' ? 'mouse' : 'touch');
       pressed = hit(e);
-      release();
+      unpress();
       const target = e.target as HTMLElement;
       pressedEl =
         target.closest<HTMLElement>('[data-dir]') ?? target.closest<HTMLElement>('[data-index]');
@@ -94,6 +115,14 @@ export class MenuView {
       pressed = null;
       release();
     });
+    // Rilascio fuori dal menu (o evento perso): il menu torna a ridisegnarsi.
+    for (const type of ['pointerup', 'pointercancel'] as const) {
+      window.addEventListener(type, () => {
+        if (!this.holding) return;
+        pressed = null;
+        release();
+      });
+    }
   }
 
   setInput(input: MenuInput): void {
@@ -107,7 +136,7 @@ export class MenuView {
     this.extra = typeof extra === 'string' ? () => extra : extra;
     this.root.className = variant ? `menu ${variant}` : 'menu';
     this.root.hidden = false;
-    this.render();
+    this.draw();
   }
 
   hide(): void {
@@ -155,7 +184,17 @@ export class MenuView {
     return best;
   }
 
+  /** Ridisegna il menu; se è premuto lo fa al rilascio, per non staccare la voce sotto il dito. */
   render(): void {
+    if (this.holding) {
+      this.pendingRender = true;
+      return;
+    }
+    this.draw();
+  }
+
+  private draw(): void {
+    this.pendingRender = false;
     const m = this.model;
     if (!m) return;
     const rows = m.items
