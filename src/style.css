@@ -56,6 +56,24 @@ body {
   border-radius: 14px;
   background: rgb(43 34 54 / 0.72);
 }
+/* Gerarchia visiva: gli umani risaltano, i pannelli CPU restano più discreti. */
+.hud-panel.is-human,
+.gk-col.is-human {
+  border-color: var(--badge);
+  background: rgb(43 34 54 / 0.86);
+  box-shadow:
+    0 0 0 2px #000,
+    0 0 10px color-mix(in srgb, var(--badge) 50%, transparent);
+}
+.hud-panel.is-cpu,
+.gk-col.is-cpu {
+  opacity: 0.74;
+  background: rgb(32 25 42 / 0.62);
+}
+.hud-panel.is-cpu .hud-badge {
+  font-size: 14px;
+  padding: 5px 7px;
+}
 /* Angoli dentro le aree sicure (notch, angoli arrotondati: `viewport-fit=cover`). */
 .hud-panel.tl {
   top: env(safe-area-inset-top, 0px);
@@ -913,6 +931,14 @@ body.game-scaccia .hud .hud-banner {
 }
 .gk-col .gk-score {
   font-size: calc(var(--u) * 0.58);
+}
+.gk-col .gk-name {
+  grid-column: span 2;
+  font-size: calc(var(--u) * 0.25);
+  font-weight: 700;
+}
+.gk-col.is-cpu .hud-badge {
+  font-size: calc(var(--u) * 0.22);
 }
 .gk-col .gk-key {
   grid-column: span 2;

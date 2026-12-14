@@ -65,11 +65,12 @@ export class Hud {
 
     const corners = ['tl', 'tr', 'bl', 'br'];
     slots.forEach((slot, i) => {
+      const isCpu = Boolean(cpuLabels[i]);
       const panel = document.createElement('div');
-      panel.className = `hud-panel ${corners[i]}`;
+      panel.className = `hud-panel ${corners[i]} ${isCpu ? 'is-cpu' : 'is-human'}`;
       panel.style.setProperty('--badge', slot.badgeColor);
       panel.innerHTML = `
-        <span class="hud-badge">P${i + 1}</span>
+        <span class="hud-badge">${isCpu ? 'CPU' : `P${i + 1}`}</span>
         <span class="hud-name">${slot.name}</span>
         <span class="hud-score">0</span>
         <span class="hud-key">${

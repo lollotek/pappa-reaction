@@ -52,12 +52,14 @@ export class GraffioHud {
     });
 
     slots.forEach((slot, i) => {
+      const isCpu = Boolean(cpuLabels[i]);
       const panel = document.createElement('div');
-      panel.className = 'gk-col';
+      panel.className = `gk-col ${isCpu ? 'is-cpu' : 'is-human'}`;
       panel.style.setProperty('--badge', slot.badgeColor);
       panel.innerHTML = `
-        <span class="hud-badge">P${i + 1}</span>
+        <span class="hud-badge">${isCpu ? 'CPU' : `P${i + 1}`}</span>
         <span class="gk-score hud-score">0</span>
+        <span class="gk-name">${slot.name}</span>
         <span class="gk-key">${
           cpuLabels[i]
             ? `<span class="hud-cpu">${cpuLabels[i]}</span>`

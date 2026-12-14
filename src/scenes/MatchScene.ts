@@ -59,6 +59,7 @@ const faceCenter = (a: number) => -a - Math.PI / 2;
 
 interface RunnerVisual {
   cat: CatModel;
+  ring: THREE.Mesh;
   stars: THREE.Group;
   stink: THREE.Group;
   /** Freccina che indica il gatto di un giocatore umano. */
@@ -177,9 +178,15 @@ export class MatchScene {
     return this.lidOpenedAt !== null && this.lidClosingAt === null;
   }
 
-  /** Mostra la freccina sopra i gatti indicati (i giocatori umani). */
+  /** Mostra la freccina sopra i gatti indicati (i giocatori umani) ed evidenzia il loro anello. */
   setMarkers(marked: readonly boolean[]): void {
-    this.runners.forEach((r, i) => (r.arrow.userData.marked = marked[i] ?? false));
+    this.runners.forEach((r, i) => {
+      const human = marked[i] ?? false;
+      r.arrow.userData.marked = human;
+      const mat = r.ring.material as THREE.MeshBasicMaterial;
+      mat.opacity = human ? 0.9 : 0.42;
+      r.ring.scale.setScalar(human ? 1.06 : 0.92);
+    });
   }
 
   /** Nuova partita: toglie nuvolette e coriandoli rimasti. */
@@ -213,6 +220,8 @@ export class MatchScene {
       r.stars.rotation.y = now * 0.008;
       this.showStink(r, now);
       this.placeArrow(r, i, now, stunned);
+      const p = r.cat.root.position;
+      r.ring.position.set(p.x, this.arena.swimming ? WATER_Y + 0.03 : 0.03, p.z);
     });
 
     this.updateLidAndContent(now, m);
@@ -527,11 +536,25 @@ export class MatchScene {
     wake.renderOrder = 2;
     wake.visible = false;
 
+    // Anello a terra nel colore del giocatore (più marcato per gli umani).
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.56, 0.72, 18),
+      new THREE.MeshBasicMaterial({
+        color: slot.badgeColor,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+      }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.renderOrder = 2;
+
     cat.root.scale.setScalar(CAT_SCALE);
     cat.root.add(stars, stink);
-    this.scene.add(cat.root, arrow, wake);
+    this.scene.add(cat.root, ring, arrow, wake);
     return {
       cat,
+      ring,
       stars,
       stink,
       arrow,

@@ -63,15 +63,16 @@ export class ScacciaHud {
     });
 
     slots.forEach((slot, i) => {
+      const isCpu = Boolean(cpuLabels[i]);
       const panel = document.createElement('div');
-      panel.className = `hud-panel scaccia-side side-${sides[i]}`;
+      panel.className = `hud-panel scaccia-side side-${sides[i]} ${isCpu ? 'is-cpu' : 'is-human'}`;
       panel.style.setProperty('--badge', slot.badgeColor);
       const k = keys[i];
       // Ai lati: "sinistra" sale e "destra" scende (lo dicono le frecce).
       const vertical = sides[i] === 1 || sides[i] === 3;
       const [l, r] = vertical ? ['▲', '▼'] : ['◀', '▶'];
       panel.innerHTML = `
-        <span class="hud-badge">P${i + 1}</span>
+        <span class="hud-badge">${isCpu ? 'CPU' : `P${i + 1}`}</span>
         <span class="hud-name">${slot.name}</span>
         <span class="scaccia-score-wrap"><span class="hud-score">0</span><span class="scaccia-target"></span></span>
         <span class="hud-key">${

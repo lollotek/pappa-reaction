@@ -70,15 +70,16 @@ export class CorsaHud {
     });
 
     slots.forEach((slot, i) => {
+      const isCpu = Boolean(cpuLabels[i]);
       const panel = document.createElement('div');
-      panel.className = `hud-panel ${CORNER[i % CORNER.length]}`;
+      panel.className = `hud-panel ${CORNER[i % CORNER.length]} ${isCpu ? 'is-cpu' : 'is-human'}`;
       panel.style.setProperty('--badge', slot.badgeColor);
       const k = keys[i];
       const arrows = (['up', 'left', 'down', 'right'] as const)
         .map((d) => `<kbd>${keyLabel(k[d]) || '–'}</kbd>`)
         .join('');
       panel.innerHTML = `
-        <span class="hud-badge">P${i + 1}</span>
+        <span class="hud-badge">${isCpu ? 'CPU' : `P${i + 1}`}</span>
         <span class="hud-name">${slot.name}</span>
         <span class="hud-score">–</span>
         <span class="hud-key corsa-traps"></span>
