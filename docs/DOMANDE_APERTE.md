@@ -4,6 +4,16 @@ Decisioni ancora da prendere. Quando una domanda è chiusa, spostarla in "Decise
 
 Nessuna domanda aperta al momento.
 
+## Decise (2026-12-26) — multiplayer in Wi-Fi
+
+| Tema           | Decisione                                                                                 |
+| -------------- | ----------------------------------------------------------------------------------------- |
+| Collegamento   | WebRTC diretto tra i dispositivi, nessun server nostro; chi ospita fa da arbitro          |
+| Trovarsi       | Relay pubblici (serve internet solo per l'aggancio); QR come riserva senza internet       |
+| Dispositivi    | Android e PC. iPhone/iPad per ora non supportati                                          |
+| Giocatori      | Uno per dispositivo, fino a 4; gli slot vuoti sono CPU                                    |
+| Disconnessione | Subentra la CPU, chi rientra riprende il suo gatto; se esce chi ospita la partita finisce |
+
 ## Decise (2026-11-18) — Scaccia la palla
 
 | Tema              | Decisione                                                                                         |
