@@ -1,14 +1,7 @@
 import { joinRoom as joinMqtt } from '@trystero-p2p/mqtt';
 import { joinRoom as joinNostr } from '@trystero-p2p/nostr';
-import {
-  classifyCandidates,
-  linkStats,
-  networkRoom,
-  normalizeCode,
-  pickPublicIpv4,
-  verdict,
-  type LinkStats,
-} from './lan';
+import { LAN_ONLY, findNetworkRoom, gather } from './discover';
+import { classifyCandidates, linkStats, normalizeCode, verdict, type LinkStats } from './lan';
 
 /**
  * Pagina di prova `/rete/` (fase 0 del multiplayer): i dispositivi aperti su
@@ -17,9 +10,6 @@ import {
  */
 
 const APP_ID = 'priamo-stadium-prova-rete';
-/** Solo per scoprire l'IP pubblico: i collegamenti tra dispositivi non lo usano. */
-const STUN = 'stun:stun.cloudflare.com:3478';
-const LAN_ONLY: RTCConfiguration = { iceServers: [] };
 /** Canale negoziato a mano, lontano dagli id usati dalla libreria. */
 const CHANNEL_ID = 500;
 const MEASURE_MS = 10_000;
@@ -99,7 +89,7 @@ async function start(): Promise<void> {
     info['Dispositivo'] = deviceName();
     info['Fotocamera'] = camera ? 'permesso dato' : 'non usata';
     const code = normalizeCode(codeInput.value);
-    const [local, wide] = await Promise.all([gather([]), code ? [] : gather([{ urls: STUN }])]);
+    const [local, found] = await Promise.all([gather(false), code ? null : findNetworkRoom()]);
     const kinds = { mdns: 'sì (nomi .local)', ip: 'sì (IP)', none: 'NESSUNO' };
     info['Indirizzi locali'] = kinds[classifyCandidates(local.map((c) => c.candidate))];
     info['Permesso rete locale'] = await localNetworkPermission();
@@ -108,10 +98,9 @@ async function start(): Promise<void> {
       room = `codice-${code}`;
       info['Stanza'] = `codice ${code}`;
     } else {
-      const ip = pickPublicIpv4(wide.filter((c) => c.type === 'srflx').map((c) => c.address ?? ''));
-      if (!ip)
+      if (!found)
         throw new Error('rete non riconosciuta: scrivi lo stesso codice su ogni dispositivo');
-      room = await networkRoom(ip);
+      room = found;
       // Solo l'inizio: basta per vedere se due dispositivi risultano nella stessa rete.
       info['Stanza'] = `automatica ${room.slice(5, 9)}`;
     }
@@ -224,24 +213,6 @@ async function measure(
   peer.stats = linkStats(sent, rtts);
   peer.state = complete ? 'finito' : 'collegamento caduto durante la prova';
   render();
-}
-
-/** Indirizzi che il browser offre (con STUN anche quello pubblico). */
-async function gather(iceServers: RTCIceServer[]): Promise<RTCIceCandidate[]> {
-  const pc = new RTCPeerConnection({ iceServers });
-  const out: RTCIceCandidate[] = [];
-  pc.createDataChannel('x');
-  const done = new Promise<void>((r) => {
-    pc.addEventListener('icecandidate', (e) => {
-      if (e.candidate?.candidate) out.push(e.candidate);
-      else if (!e.candidate) r();
-    });
-    window.setTimeout(r, 5000);
-  });
-  await pc.setLocalDescription(await pc.createOffer());
-  await done;
-  pc.close();
-  return out;
 }
 
 /** Tipo di percorso usato davvero, senza mostrare indirizzi. */

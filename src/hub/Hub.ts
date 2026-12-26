@@ -13,9 +13,12 @@ import type { GameId } from '../games/registry';
 import type { PixelRenderer } from '../render/PixelRenderer';
 import { onTap } from '../ui/tap';
 import { HubScene } from './HubScene';
+import type { LobbyPanel } from './LobbyPanel';
 
 /** Tempo dell'animazione di apertura prima di passare alla pagina del gioco. */
 const OPEN_DELAY_MS = 480;
+/** `?rete`: mostra "Gioca in Wi-Fi", finché le partite in rete non sono pronte. */
+const LAN_PARAM = 'rete';
 
 /**
  * Hub di Priamo Stadium: un oggetto 3D per minigioco. Frecce o tocco per
@@ -30,6 +33,10 @@ export class Hub {
   private readonly shell: MobileShell;
   private frame: HTMLIFrameElement | null = null;
   private gameId: GameId | null = null;
+  /** Schermate "Gioca in Wi-Fi" aperte sopra l'hub. */
+  private lobby: LobbyPanel | null = null;
+  private openingLobby = false;
+  private readonly device = new Device(() => {});
   private opening = false;
   private message = '';
   private sawTouch = false;
@@ -43,7 +50,7 @@ export class Hub {
     private readonly pixel: PixelRenderer,
     private readonly base: string,
     private readonly debug: { el: HTMLElement; visible: () => boolean } | null,
-    store: KeyValueStore | null = null,
+    private readonly store: KeyValueStore | null = null,
   ) {
     document.body.classList.add('hub');
     this.settings = loadSettings(store, playerSlots);
@@ -67,11 +74,21 @@ export class Hub {
     this.dots = el('div', 'hub-dots');
     const play = el('div', 'hub-play');
     play.innerHTML = '<button type="button" data-tap="play">Avvia</button>';
-    panel.append(this.info, play, this.dots);
+    panel.append(this.info, play);
+    if (new URLSearchParams(location.search).has(LAN_PARAM)) {
+      const wifi = el(
+        'div',
+        'hub-wifi',
+        '<button type="button" data-tap="wifi">Gioca in Wi-Fi</button>',
+      );
+      onTap(wifi, () => void this.openLobby());
+      panel.append(wifi);
+    }
+    panel.append(this.dots);
     this.fade = el('div', 'hub-fade');
     root.append(this.logo, nav, panel, this.fade);
     // Come nei giochi: avviso di rotazione, schermo intero al primo tocco, pulsante per forzarlo.
-    this.shell = new MobileShell(root, new Device(() => {}), {
+    this.shell = new MobileShell(root, this.device, {
       touch: () => this.touchMode(),
       auto: () => this.settings.fullscreen,
     });
@@ -108,6 +125,12 @@ export class Hub {
       }
     });
     window.addEventListener('popstate', (e) => {
+      // Indietro con la lobby aperta: prima si esce dalla stanza, poi dalla lobby.
+      if (this.lobby) {
+        if (this.lobby.back()) history.pushState({ priamoLobby: true }, '', location.href);
+        else this.disposeLobby();
+        return;
+      }
       const id = (e.state as { priamoGame?: GameId } | null)?.priamoGame;
       if (this.frame && !id) this.closeGame(0, true);
       // Tornati sulla voce base del gioco: l'Indietro è del gioco.
@@ -145,6 +168,7 @@ export class Hub {
   }
 
   private onKey(e: KeyboardEvent): void {
+    if (this.lobby) return this.lobby.key(e);
     if (this.opening || this.frame || e.repeat) return;
     const n = GAMES.length;
     switch (e.code) {
@@ -175,12 +199,49 @@ export class Hub {
   private onPad(now: number): void {
     const pad = this.gamepads.poll(now);
     if (this.opening) return;
+    if (this.lobby) {
+      for (const key of pad.menu) this.lobby?.pad(key);
+      return;
+    }
     for (const key of pad.menu) {
       if (key === 'left') this.step(-1);
       else if (key === 'right') this.step(1);
       else if (key === 'enter') this.activate();
     }
     if (pad.start) this.activate();
+  }
+
+  /** Apre "Gioca in Wi-Fi" (codice scaricato solo quando serve). */
+  private async openLobby(): Promise<void> {
+    if (this.opening || this.lobby || this.openingLobby) return;
+    this.openingLobby = true;
+    this.audio.sfx('confirm');
+    try {
+      const { LobbyPanel } = await import('./LobbyPanel');
+      if (this.opening || this.frame) return;
+      history.pushState({ priamoLobby: true }, '', location.href);
+      this.lobby = new LobbyPanel(this.root, {
+        slots: playerSlots,
+        store: this.store,
+        game: GAMES[this.scene3d.selected].id,
+        onClose: () => {
+          this.disposeLobby();
+          history.back();
+        },
+        sound: (kind) => this.audio.sfx(kind),
+        keepAwake: (on) => this.device.keepAwake(on),
+      });
+    } catch {
+      this.message = 'Non riesco ad aprire il gioco in Wi-Fi: riprova.';
+      this.renderInfo();
+    } finally {
+      this.openingLobby = false;
+    }
+  }
+
+  private disposeLobby(): void {
+    this.lobby?.dispose();
+    this.lobby = null;
   }
 
   /** Modalità touch (stessa regola dei giochi, con la preferenza salvata). */

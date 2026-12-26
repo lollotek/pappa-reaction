@@ -1663,3 +1663,210 @@ body.natale .hub-play button {
     0 5px 0 #8a4f12,
     0 0 0 3px rgba(255, 179, 71, 0.35);
 }
+
+/* ------------------------------------------------------- lobby in Wi-Fi */
+.hub-wifi button,
+.lobby button {
+  font: inherit;
+  font-weight: 700;
+  color: #fff;
+  background: #3a2f48;
+  border: 2px solid #8c849a;
+  border-radius: 12px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.hub-wifi button {
+  padding: 0.4em 1em;
+  font-size: clamp(15px, 2vw, 20px);
+}
+.lobby {
+  position: fixed;
+  inset: 0;
+  z-index: 15; /* sotto l'avviso "ruota il dispositivo" */
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: calc(12px + var(--sat, 0px)) calc(20px + var(--sar, 0px)) calc(12px + var(--sab, 0px))
+    calc(20px + var(--sal, 0px));
+  overflow-y: auto;
+  color: #fff;
+  background: #1a1522;
+  font-size: clamp(15px, 1.9vw, 20px);
+}
+.lobby [hidden] {
+  display: none;
+}
+.lobby header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.lobby h2 {
+  margin: 0;
+  color: #ffb347;
+  font-size: clamp(20px, 3vw, 34px);
+}
+.lobby h3 {
+  margin: 0;
+  font-size: 1em;
+}
+.lobby p {
+  margin: 0;
+}
+.lobby button {
+  min-height: 44px;
+  padding: 4px 14px;
+}
+.lobby button:active:not(:disabled) {
+  transform: translateY(2px);
+}
+.lobby button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.lobby :is(button, input):focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+.lobby .lobby-main,
+.lobby .lobby-yes {
+  color: #2a1a05;
+  background: #ffb347;
+  border-color: #000;
+}
+.lobby input {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 4px 12px;
+  font: inherit;
+  color: #fff;
+  background: #120e18;
+  border: 2px solid #8c849a;
+  border-radius: 12px;
+  user-select: text;
+}
+.lobby-code {
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+}
+.lobby-row {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+}
+.lobby-notice {
+  min-height: 1.4em;
+  color: #ffe6bf;
+}
+.lobby-home,
+.lobby-room {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr;
+  gap: 12px 28px;
+  width: 100%;
+  max-width: 980px;
+}
+.lobby section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.lobby-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lobby-empty {
+  color: #c9c2d6;
+}
+.lobby .lobby-ad {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  text-align: left;
+}
+.lobby-ad span {
+  font-weight: 400;
+}
+.lobby-bigcode {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+.lobby-bigcode b {
+  color: #ffb347;
+  font-size: clamp(32px, 5.5vw, 60px);
+  line-height: 1;
+  letter-spacing: 0.12em;
+}
+.lobby-game {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--accent);
+}
+.lobby-seats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.lobby-seat {
+  position: relative;
+  min-width: 0;
+}
+.lobby .lobby-seat > button:first-child {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  width: 100%;
+  min-height: 68px;
+  border-left: 10px solid var(--accent);
+}
+.lobby-seat span {
+  font-weight: 400;
+}
+.lobby .lobby-seat .taken,
+.lobby .lobby-seat .mine {
+  opacity: 1;
+}
+.lobby .lobby-seat .mine {
+  border-color: var(--accent);
+  background: #51426a;
+}
+.lobby .lobby-remove {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  min-width: 44px;
+  padding: 0;
+  transform: translateY(-50%);
+}
+.lobby .lobby-remove:active {
+  transform: translateY(-50%);
+}
+.lobby-request {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lobby-request span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 560px) {
+  .lobby-home,
+  .lobby-room {
+    grid-template-columns: 1fr;
+  }
+}

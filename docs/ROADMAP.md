@@ -315,3 +315,20 @@ Regole: [GDD_CORSA.md](GDD_CORSA.md).
 - [x] **Joystick virtuale** touch (`stickLayout`, azione `stick` in `TouchButtons`): la direzione si somma a tastiera e controller negli `axes` del frame.
 - [x] Opzione **giri** (3/5/9) nelle impostazioni comuni; tasti su/giù di Corsa pazza riempiti all'avvio se liberi (`games/corsa/keys.ts`).
 
+### Multiplayer in Wi-Fi (M15) — in corso
+
+Fino a 4 dispositivi nella stessa rete, un giocatore per dispositivo; gli slot vuoti sono CPU. Nessun server nostro: i dispositivi si trovano con relay pubblici (Trystero) e poi si collegano in WebRTC diretto. **Chi ospita fa da arbitro**: riceve i comandi e manda lo stato; gli altri prevedono il tratto fino ad adesso. Decisioni in [DOMANDE_APERTE.md](DOMANDE_APERTE.md).
+
+- [x] **Fase 0** — pagina di prova `/rete/` (`src/net/testPage.ts`). Windows ↔ Android su Wi-Fi vero (2026-12-26): 5,5 ms tipici, 9,4 ms al 95%, nessun pacchetto perso.
+- [x] **Fase 1** — base di rete, senza interfaccia e non ancora usata dai giochi:
+  - `snapshot.ts`: stato di ogni partita da spedire e ripristinare (chi aggiunge un campo alla logica non deve fare altro);
+  - `protocol.ts`: messaggi, controllati in arrivo, e canali `fast` (l'ultimo conta) e `safe` (tutto arriva);
+  - `ClockSync.ts`, `HostSync.ts`, `ClientSync.ts`: orologio comune, comandi e pressioni, stato, eventi, previsione;
+  - test in `tests/net.test.ts` con una rete finta che ritarda, perde, raddoppia e rimescola (`tests/fakeNetwork.ts`).
+- [x] **Fase 2** — lobby nell'hub (provata tra più browser sullo stesso PC: da provare su dispositivi veri). Il pulsante "Gioca in Wi-Fi" compare solo con `?rete` finché le partite in rete non ci sono:
+  - `Lobby.ts`: stanza, richieste, codice, scelta del gatto (test in `tests/lobby.test.ts`); chi arriva dall'elenco va accettato, chi ha il codice entra subito;
+  - `LanNetwork.ts`: collegamento WebRTC vero, un solo contatto per dispositivo anche se arriva da due relay; chi tace per 8 secondi si considera uscito;
+  - `src/hub/LobbyPanel.ts`: schermate, con tocco, mouse, tastiera e controller.
+- [ ] **Fase 3** — Graffio Killer e Pappa Reaction in rete (in Pappa l'apertura del coperchio si misura sullo schermo di ognuno).
+- [ ] **Fase 4** — Scaccia la palla e Corsa pazza in rete: previsione e correzioni morbide.
+- [ ] **Fase 5** — la CPU subentra a chi esce e gli restituisce il gatto se rientra; pausa e rivincita comuni; aggancio con QR senza internet.
