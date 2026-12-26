@@ -9,6 +9,8 @@ const PAGES = {
   scaccia: 'scaccia/index.html',
   graffio: 'graffio/index.html',
   corsa: 'corsa/index.html',
+  // Prova di rete del multiplayer (fase 0): non è collegata dall'hub.
+  rete: 'rete/index.html',
 };
 
 /** Genera dist/sw.js con l'elenco dei file della build (PWA offline, M10). */
