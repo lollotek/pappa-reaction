@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AudioOut } from '../src/audio/AudioEngine';
 import { playerSlots } from '../src/config/controls';
 import { defaultSettings } from '../src/config/settings';
@@ -31,6 +31,9 @@ import { GuestPlay, HostPlay, type NetPlay } from '../src/net/NetPlay';
 import { readSetup, type NetOptions, type NetSetup } from '../src/net/setup';
 import type { MatchScene } from '../src/scenes/MatchScene';
 import { FakeLink, type Conditions } from './fakeNetwork';
+
+// Partite intere simulate: qualche secondo l'una, di più se il computer è occupato.
+vi.setConfig({ testTimeout: 30_000 });
 
 const GOOD: Conditions = { delay: 2, jitter: 4, loss: 0, duplicate: 0 };
 const BAD: Conditions = { delay: 10, jitter: 40, loss: 0.05, duplicate: 0.02 };

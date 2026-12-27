@@ -315,7 +315,7 @@ Regole: [GDD_CORSA.md](GDD_CORSA.md).
 - [x] **Joystick virtuale** touch (`stickLayout`, azione `stick` in `TouchButtons`): la direzione si somma a tastiera e controller negli `axes` del frame.
 - [x] Opzione **giri** (3/5/9) nelle impostazioni comuni; tasti su/giù di Corsa pazza riempiti all'avvio se liberi (`games/corsa/keys.ts`).
 
-### Multiplayer in Wi-Fi (M15) — in corso
+### Multiplayer in Wi-Fi (M15) ✅ (2026-12-27, provato con tre browser e un telefono Android: tutti i giochi e una disconnessione)
 
 Fino a 4 dispositivi nella stessa rete, un giocatore per dispositivo; gli slot vuoti sono CPU. Nessun server nostro: i dispositivi si trovano con relay pubblici (Trystero) e poi si collegano in WebRTC diretto. **Chi ospita fa da arbitro**: riceve i comandi e manda lo stato; gli altri prevedono il tratto fino ad adesso. Decisioni in [DOMANDE_APERTE.md](DOMANDE_APERTE.md).
 
@@ -325,21 +325,21 @@ Fino a 4 dispositivi nella stessa rete, un giocatore per dispositivo; gli slot v
   - `protocol.ts`: messaggi, controllati in arrivo, e canali `fast` (l'ultimo conta) e `safe` (tutto arriva);
   - `ClockSync.ts`, `HostSync.ts`, `ClientSync.ts`: orologio comune, comandi e pressioni, stato, eventi, previsione;
   - test in `tests/net.test.ts` con una rete finta che ritarda, perde, raddoppia e rimescola (`tests/fakeNetwork.ts`).
-- [x] **Fase 2** — lobby nell'hub (provata tra più browser sullo stesso PC: da provare su dispositivi veri). Il pulsante "Gioca in Wi-Fi" compare solo con `?rete` finché le partite in rete non ci sono:
+- [x] **Fase 2** — lobby nell'hub. Il pulsante "Gioca in Wi-Fi" è visibile a tutti tranne che su iPhone e iPad (lì solo con `?rete`):
   - `Lobby.ts`: stanza, richieste, codice, scelta del gatto (test in `tests/lobby.test.ts`); chi arriva dall'elenco va accettato, chi ha il codice entra subito;
   - `LanNetwork.ts`: collegamento WebRTC vero, un solo contatto per dispositivo anche se arriva da due relay; chi tace per 8 secondi si considera uscito;
   - `src/hub/LobbyPanel.ts`: schermate, con tocco, mouse, tastiera e controller.
-- [x] **Fase 3** — Graffio Killer e Pappa Reaction in rete (provate tra tre browser sullo stesso PC: da provare su dispositivi veri):
+- [x] **Fase 3** — Graffio Killer e Pappa Reaction in rete:
   - "Inizia" apre la stessa partita su tutti (`src/net/setup.ts`), con le opzioni salvate da chi ospita; il gioco sta nell'iframe e usa i collegamenti dell'hub (`src/net/bridge.ts`)
   - chi ospita calcola la partita, gli altri la prevedono fino ad adesso (`src/net/NetPlay.ts`); suoni e animazioni viaggiano con lo stato, ripetuti finché non sono confermati
   - in Pappa la reazione si misura da quando il coperchio si apre sullo schermo di ognuno
   - la pausa di chi ospita ferma tutti, quella di un ospite apre solo il suo menu; rivincita e ritorno alla stanza li decide chi ospita
-- [x] **Fase 4** — Scaccia la palla e Corsa pazza in rete (provate tra tre browser sullo stesso PC: da provare su dispositivi veri):
+- [x] **Fase 4** — Scaccia la palla e Corsa pazza in rete:
   - ogni dispositivo prevede solo il movimento (`predicted` nella configurazione della partita): gol, palle nuove, giri, cacchette pestate e fine li decide chi ospita
   - quando la previsione sbaglia, lo scarto si riassorbe nel disegno in circa un decimo di secondo (`src/net/Corrections.ts`)
   - in Scaccia ognuno vede il suo gatto in basso: il campo si gira solo nel disegno (`src/games/scaccia/view.ts`)
   - in rete si guida coi tasti di un gatto qualsiasi, anche per le direzioni
-- [x] **Fase 5** — uscite, rientri e aggancio senza internet (provati tra browser sullo stesso PC: da provare su dispositivi veri):
+- [x] **Fase 5** — uscite, rientri e aggancio senza internet (il QR è provato solo tra browser sullo stesso PC, con fotocamera simulata):
   - chi non si fa sentire per 1,5 secondi lascia il gatto a una CPU di riserva (`HostPlay.cpuPlays`), e lo riprende appena torna; accanto al suo nome compare "CPU per …"
   - perso il collegamento, chi era in partita rientra da solo se chi ospita torna entro due minuti; con la pagina ricaricata basta toccare la stanza, senza nuova conferma (chiave segreta del dispositivo, `Lobby.ts`)
   - il gatto di chi manca resta riservato fino a fine partita; se sparisce chi ospita la partita finisce per tutti

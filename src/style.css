@@ -1680,6 +1680,22 @@ body.natale .hub-play button {
   padding: 0.4em 1em;
   font-size: clamp(15px, 2vw, 20px);
 }
+/* Schermi bassi: accanto ad "Avvia", per non spingere il titolo sul logo. */
+@media (orientation: landscape) and (max-height: 420px) {
+  .hub-panel {
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 14px;
+  }
+  .hub-info,
+  .hub-dots {
+    width: 100%;
+  }
+}
+.hub-wifi button:focus {
+  outline: 3px solid #ffb347;
+  outline-offset: 2px;
+}
 .lobby {
   position: fixed;
   inset: 0;

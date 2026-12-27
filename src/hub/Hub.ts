@@ -18,7 +18,7 @@ import type { LobbyPanel } from './LobbyPanel';
 
 /** Tempo dell'animazione di apertura prima di passare alla pagina del gioco. */
 const OPEN_DELAY_MS = 480;
-/** `?rete`: mostra "Gioca in Wi-Fi", finché le partite in rete non sono pronte. */
+/** `?rete`: mostra "Gioca in Wi-Fi" anche su iPhone e iPad, per ora non supportati. */
 const LAN_PARAM = 'rete';
 
 /**
@@ -37,6 +37,8 @@ export class Hub {
   /** Schermate "Gioca in Wi-Fi" aperte sopra l'hub. */
   private lobby: LobbyPanel | null = null;
   private openingLobby = false;
+  /** Pulsante "Gioca in Wi-Fi", se il dispositivo lo supporta. */
+  private wifi: HTMLButtonElement | null = null;
   private readonly device = new Device(() => {});
   private opening = false;
   private message = '';
@@ -76,7 +78,7 @@ export class Hub {
     const play = el('div', 'hub-play');
     play.innerHTML = '<button type="button" data-tap="play">Avvia</button>';
     panel.append(this.info, play);
-    if (new URLSearchParams(location.search).has(LAN_PARAM)) {
+    if (!this.device.isIos || new URLSearchParams(location.search).has(LAN_PARAM)) {
       const wifi = el(
         'div',
         'hub-wifi',
@@ -84,6 +86,7 @@ export class Hub {
       );
       onTap(wifi, () => void this.openLobby());
       panel.append(wifi);
+      this.wifi = wifi.querySelector('button');
     }
     panel.append(this.dots);
     this.fade = el('div', 'hub-fade');
@@ -187,10 +190,18 @@ export class Hub {
       case 'KeyD':
         this.step(1);
         break;
+      case 'ArrowDown':
+      case 'KeyS':
+        this.wifi?.focus();
+        break;
+      case 'ArrowUp':
+      case 'KeyW':
+        this.wifi?.blur();
+        break;
       case 'Enter':
       case 'NumpadEnter':
       case 'Space':
-        this.activate();
+        this.confirm();
         break;
       default: {
         const digit = /^Digit([1-9])$/.exec(e.code);
@@ -202,7 +213,13 @@ export class Hub {
     e.preventDefault();
   }
 
-  /** Controller: levetta o croce per scegliere, A o START per giocare. */
+  /** INVIO o A: il gioco scelto, o "Gioca in Wi-Fi" se ci si è scesi sopra. */
+  private confirm(): void {
+    if (this.wifi && document.activeElement === this.wifi) void this.openLobby();
+    else this.activate();
+  }
+
+  /** Controller: levetta o croce per scegliere (giù per il Wi-Fi), A o START per giocare. */
   private onPad(now: number): void {
     const pad = this.gamepads.poll(now);
     if (this.opening) return;
@@ -213,7 +230,9 @@ export class Hub {
     for (const key of pad.menu) {
       if (key === 'left') this.step(-1);
       else if (key === 'right') this.step(1);
-      else if (key === 'enter') this.activate();
+      else if (key === 'down') this.wifi?.focus();
+      else if (key === 'up') this.wifi?.blur();
+      else if (key === 'enter') this.confirm();
     }
     if (pad.start) this.activate();
   }
