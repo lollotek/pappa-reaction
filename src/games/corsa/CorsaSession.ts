@@ -77,8 +77,10 @@ export class CorsaSession implements GameSession {
       now,
     );
     const profile = corsaTuning.cpu[this.request.difficulty];
+    // In rete ogni altra persona ha una CPU di riserva, che gioca solo quando lei manca.
+    const spare = (p: number) => this.request.net?.role === 'host' && p !== this.request.net.me;
     this.cpus = this.request.players.flatMap((c, p) =>
-      c === 'cpu'
+      c === 'cpu' || spare(p)
         ? [new CorsaCpu(p, profile, new Rng(this.seed + 7919 * (p + 1)), corsaTuning)]
         : [],
     );
@@ -123,6 +125,8 @@ export class CorsaSession implements GameSession {
         .map((i) => ({ player: i.player, t: this.clock.toGame(i.t) }));
       const cpuAxes = new Map<number, Axis>();
       for (const cpu of this.cpus) {
+        if (this.request.players[cpu.player] !== 'cpu' && !net?.cpuPlays(cpu.player, realNow))
+          continue;
         cpuAxes.set(cpu.player, cpu.control(m, m.time));
         drops.push(...cpu.drainDrops());
       }
@@ -157,6 +161,7 @@ export class CorsaSession implements GameSession {
       () => corsaPoses(m),
     );
     m.drainEvents(); // previsti: contano quelli di chi ospita
+    if (net.takeLate()) this.show([{ type: 'phase', phase: m.phase, t: m.phaseStart }]);
     this.show(net.sync.drainEvents() as CorsaEvent[]);
     const runners = m.runners.map((r, i) => {
       const { x, y, angle } = net.corrections.apply(`r${i}`, { ...r.pos, angle: r.heading });

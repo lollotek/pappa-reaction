@@ -73,7 +73,7 @@ export class GraffioHud {
             : `<span class="kbd-only">zampata <kbd>${keyLabel(keys[i].dash)}</kbd></span>`
         }</span>`;
       if (net && !isCpu && i !== net.me)
-        showPlayerName(panel.querySelector('.gk-key')!, net.names[i]);
+        showPlayerName(panel.querySelector('.gk-key')!, net.names[i], i);
       this.root.appendChild(panel);
       this.panels.push(panel);
       this.scores.push(panel.querySelector('.gk-score')!);
@@ -107,6 +107,11 @@ export class GraffioHud {
     this.scores.forEach((s) => (s.textContent = '0'));
     this.finalPanel.hidden = true;
     this.bubbles.forEach((b) => (b.el.hidden = true));
+  }
+
+  /** Entrati a partita già avanti: punti come stanno adesso. */
+  catchUp(m: GraffioMatch): void {
+    m.scores.forEach((s, i) => (this.scores[i].textContent = String(s)));
   }
 
   onEvent(e: GraffioEvent, m: GraffioMatch): void {

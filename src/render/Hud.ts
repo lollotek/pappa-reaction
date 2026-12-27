@@ -87,7 +87,7 @@ export class Hud {
                finta <kbd>${keyLabel(keys[i].fake)}</kbd></span>`
         }</span>`;
       if (net && !isCpu && i !== net.me)
-        showPlayerName(panel.querySelector('.hud-key')!, net.names[i]);
+        showPlayerName(panel.querySelector('.hud-key')!, net.names[i], i);
       this.root.appendChild(panel);
       this.scores.push(panel.querySelector('.hud-score')!);
 
@@ -125,14 +125,24 @@ export class Hud {
     this.finalPanel.hidden = true;
   }
 
+  /** Entrati a partita già avanti: punti come stanno adesso. */
+  catchUp(m: MatchMachine): void {
+    m.scores.forEach((s, i) => (this.scores[i].textContent = formatPoints(s)));
+    this.showRound(m);
+  }
+
+  private showRound(m: MatchMachine): void {
+    this.roundLabel.textContent = m.suddenDeath
+      ? 'Spareggio'
+      : `Round ${m.round} / ${m.config.roundCount}`;
+  }
+
   onEvent(e: RoundEvent, m: MatchMachine): void {
     switch (e.type) {
       case 'phase':
         if (e.phase === 'intro') {
           this.showBanner(m.suddenDeath ? 'SPAREGGIO!' : `ROUND ${e.round}`);
-          this.roundLabel.textContent = m.suddenDeath
-            ? 'Spareggio'
-            : `Round ${e.round} / ${m.config.roundCount}`;
+          this.showRound(m);
           this.bubbles.forEach((_, i) => {
             if (!m.players[i].active) {
               this.setBubble(i, m.suddenDeath ? 'fuori' : 'SALTA IL TURNO', 'bench');

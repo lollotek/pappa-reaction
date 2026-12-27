@@ -40,6 +40,17 @@ export interface RoomAd {
   game: GameId;
   free: number;
   version: number;
+  /** Partita in corso: chi c'era può sempre rientrare. */
+  playing: boolean;
+}
+
+/** Chi è stato ammesso, con la chiave segreta del suo dispositivo per farlo rientrare. */
+interface Member extends Seat {
+  key: string;
+  seat: number;
+  gone: boolean;
+  /** Uscito apposta: rientra solo se lo chiede. */
+  left: boolean;
 }
 
 export type Notice =
@@ -47,7 +58,9 @@ export type Notice =
 
 type Message =
   | { k: 'room'; ad: RoomAd | null }
-  | { k: 'join'; name: string; code: string | null; version: number }
+  /** Chi c'è? Chi ospita risponde con l'annuncio. */
+  | { k: 'who' }
+  | { k: 'join'; name: string; code: string | null; version: number; key: string }
   | { k: 'lobby'; room: RoomState }
   | { k: 'no'; why: 'refused' | 'full' | 'version' | 'code' }
   | { k: 'seat'; seat: number }
@@ -77,12 +90,19 @@ export class Lobby {
   /** Chi ha ricevuto la nostra richiesta: solo lui può farci entrare. */
   private asked = new Set<string>();
   private name = '';
+  /** Solo per chi ospita: chi è passato dalla stanza, per chiave. */
+  private readonly members = new Map<string, Member>();
+  private readonly requestKeys = new Map<string, string>();
+  /** Chi ospitava la partita persa: se torna, si rientra da soli. */
+  comeBack: string | null = null;
 
   constructor(
     readonly self: string,
     private readonly send: (id: string, text: string) => void,
     private readonly onChange: () => void = () => {},
     private readonly random: () => number = Math.random,
+    /** Chiave segreta di questo dispositivo: resta la stessa se la pagina si ricarica. */
+    private readonly key: string = self,
   ) {
     // Non da 1: una stanza rifatta dallo stesso dispositivo non deve riusare i numeri.
     this.nextMatch = 1 + Math.floor(random() * 1e6);
@@ -102,7 +122,10 @@ export class Lobby {
 
   deviceJoined(id: string): void {
     this.devices.add(id);
-    if (this.mode === 'host') this.tell(id, { k: 'room', ad: this.ad() });
+    if (this.mode !== 'host') return this.tell(id, { k: 'who' });
+    const member = [...this.members.values()].find((m) => m.id === id && m.gone && !m.left);
+    if (member) this.seatMember(member, id, member.name);
+    else this.tell(id, { k: 'room', ad: this.ad() });
   }
 
   deviceGone(id: string): void {
@@ -112,7 +135,9 @@ export class Lobby {
       this.requests = this.requests.filter((r) => r.id !== id);
       this.vacate(id);
     } else if (this.mode === 'guest' && this.room?.host === id) {
-      return this.reset('hostGone');
+      this.clear();
+      this.notice = 'hostGone';
+      this.comeBack = id;
     } else if (this.mode === 'asking' && this.asked.delete(id) && this.searching === null) {
       return this.reset('hostGone');
     }
@@ -123,6 +148,9 @@ export class Lobby {
     const m = read(text);
     if (!m || !this.devices.has(from)) return;
     switch (m.k) {
+      case 'who':
+        if (this.mode === 'host') this.tell(from, { k: 'room', ad: this.ad() });
+        return;
       case 'room':
         return this.onAd(from, m.ad);
       case 'join':
@@ -143,7 +171,8 @@ export class Lobby {
       case 'start':
         if (this.mode !== 'guest' || this.room?.host !== from || this.seat < 0) return;
         if (m.setup.players[this.seat] !== 'human') return;
-        this.match = m.setup;
+        // Rientrati nella stessa partita senza averla chiusa: si continua.
+        if (this.match?.match !== m.setup.match) this.match = m.setup;
         this.matchIds = this.room.seats.map((s) => s?.id ?? null);
         return this.onChange();
       case 'end':
@@ -157,7 +186,7 @@ export class Lobby {
       case 'bye':
         if (this.mode === 'host') {
           this.requests = this.requests.filter((r) => r.id !== from);
-          this.vacate(from);
+          this.vacate(from, true);
           return this.onChange();
         }
         if (this.asked.has(from) && (this.mode === 'guest' || this.searching === null))
@@ -169,6 +198,7 @@ export class Lobby {
     if (ad) this.ads.set(from, ad);
     else this.ads.delete(from);
     if (ad && this.mode === 'asking' && this.searching !== null) this.ask(from, this.searching);
+    if (ad && this.mode === 'idle' && this.comeBack === from) return this.join(from, this.name);
     this.onChange();
   }
 
@@ -177,10 +207,24 @@ export class Lobby {
     if (this.mode !== 'host' || !room) return;
     if (m.code !== null && m.code !== room.code) return this.tell(from, { k: 'no', why: 'code' });
     if (m.version !== PROTOCOL_VERSION) return this.tell(from, { k: 'no', why: 'version' });
-    if (room.seats.some((s) => s?.id === from)) return this.tell(from, { k: 'lobby', room });
-    const free = room.seats.includes(null);
-    if (!free) return this.tell(from, { k: 'no', why: 'full' });
+    const at = room.seats.findIndex((s) => s?.id === from);
+    if (at >= 0) {
+      this.tell(from, { k: 'lobby', room });
+      return this.resume(at);
+    }
+    const key = m.key || from;
+    const member = this.members.get(key);
+    if (member) {
+      // Pagina ricaricata prima che il vecchio collegamento risultasse perso.
+      if (!member.gone) {
+        this.tell(member.id, { k: 'bye', why: 'removed' });
+        this.vacate(member.id);
+      }
+      return this.seatMember(member, from, m.name);
+    }
+    if (this.freeSeat() < 0) return this.tell(from, { k: 'no', why: 'full' });
     const guest = { id: from, name: m.name };
+    this.requestKeys.set(from, key);
     // Chi conosce il codice è stato invitato; gli altri aspettano un sì.
     if (m.code !== null) return this.admit(guest);
     if (this.requests.some((r) => r.id === from)) return;
@@ -261,24 +305,61 @@ export class Lobby {
     if (!this.room?.seats.some((s) => s?.id === id)) return;
     this.tell(id, { k: 'bye', why: 'removed' });
     this.vacate(id);
+    for (const [key, m] of this.members) if (m.id === id) this.members.delete(key);
   }
 
   private admit(guest: Seat): void {
     if (!this.room) return;
     this.requests = this.requests.filter((r) => r.id !== guest.id);
-    const free = this.room.seats.indexOf(null);
-    if (free < 0) {
-      this.tell(guest.id, { k: 'no', why: 'full' });
-      return this.onChange();
-    }
-    const seats = [...this.room.seats];
-    seats[free] = guest;
-    this.room = { ...this.room, seats };
-    this.publish();
+    const seat = this.freeSeat();
+    const key = this.requestKeys.get(guest.id) ?? guest.id;
+    this.requestKeys.delete(guest.id);
+    this.sit({ ...guest, key, seat, gone: false, left: false });
   }
 
-  private vacate(id: string): void {
-    if (!this.room?.seats.some((s) => s?.id === id)) return;
+  /** Chi era già stato ammesso riprende il suo gatto, senza chiedere di nuovo. */
+  private seatMember(m: Member, id: string, name: string): void {
+    const seat = this.room?.seats[m.seat] === null ? m.seat : this.freeSeat();
+    this.sit({ key: m.key, id, name, seat, gone: false, left: false });
+  }
+
+  private sit(m: Member): void {
+    if (!this.room) return;
+    if (m.seat < 0) {
+      this.tell(m.id, { k: 'no', why: 'full' });
+      return this.onChange();
+    }
+    this.members.set(m.key, m);
+    const seats = [...this.room.seats];
+    seats[m.seat] = { id: m.id, name: m.name };
+    this.room = { ...this.room, seats };
+    if (this.match?.players[m.seat] === 'human')
+      this.matchIds = this.matchIds.map((id, i) => (i === m.seat ? m.id : id));
+    this.publish();
+    this.resume(m.seat);
+  }
+
+  /** Partita in corso a chi rientra: ricomincia da dove si trova adesso. */
+  private resume(seat: number): void {
+    const id = this.room?.seats[seat]?.id;
+    if (id && this.match?.players[seat] === 'human')
+      this.tell(id, { k: 'start', setup: this.match });
+  }
+
+  /** Gatti di chi manca dalla partita in corso: restano suoi fino alla fine. */
+  private reserved(seat: number): boolean {
+    return this.match?.players[seat] === 'human' && this.room?.seats[seat] === null;
+  }
+
+  private freeSeat(): number {
+    return this.room?.seats.findIndex((s, i) => s === null && !this.reserved(i)) ?? -1;
+  }
+
+  private vacate(id: string, left = false): void {
+    const seat = this.room?.seats.findIndex((s) => s?.id === id) ?? -1;
+    if (!this.room || seat < 0) return;
+    for (const m of this.members.values())
+      if (m.id === id) Object.assign(m, { seat, gone: true, left });
     this.room = { ...this.room, seats: this.room.seats.map((s) => (s?.id === id ? null : s)) };
     this.publish();
   }
@@ -296,8 +377,9 @@ export class Lobby {
 
   private ad(): RoomAd | null {
     if (this.mode !== 'host' || !this.room) return null;
-    const free = this.room.seats.filter((s) => s === null).length;
-    return { name: this.name, game: this.room.game, free, version: PROTOCOL_VERSION };
+    const { seats, game, playing } = this.room;
+    const free = seats.filter((s, i) => s === null && !this.reserved(i)).length;
+    return { name: this.name, game, free, version: PROTOCOL_VERSION, playing };
   }
 
   /** Stanza a chi è dentro, annuncio a tutti. */
@@ -360,7 +442,7 @@ export class Lobby {
   private ask(id: string, code: string | null): void {
     if (this.asked.has(id)) return;
     this.asked.add(id);
-    this.tell(id, { k: 'join', name: this.name, code, version: PROTOCOL_VERSION });
+    this.tell(id, { k: 'join', name: this.name, code, version: PROTOCOL_VERSION, key: this.key });
   }
 
   private reset(notice: Notice | null): void {
@@ -378,6 +460,9 @@ export class Lobby {
     this.searching = null;
     this.asked = new Set();
     this.notice = null;
+    this.comeBack = null;
+    this.members.clear();
+    this.requestKeys.clear();
   }
 
   private tell(id: string, m: Message): void {
@@ -422,7 +507,13 @@ function readRoom(v: unknown): RoomState | null {
 function readAd(v: unknown): RoomAd | null {
   if (!isObject(v) || typeof v.name !== 'string' || !isGame(v.game)) return null;
   if (typeof v.free !== 'number' || typeof v.version !== 'number') return null;
-  return { name: cleanName(v.name), game: v.game, free: v.free, version: v.version };
+  return {
+    name: cleanName(v.name),
+    game: v.game,
+    free: v.free,
+    version: v.version,
+    playing: v.playing === true,
+  };
 }
 
 const NO = ['refused', 'full', 'version', 'code'] as const;
@@ -439,6 +530,8 @@ function read(text: string): Message | null {
   }
   if (!isObject(m)) return null;
   switch (m.k) {
+    case 'who':
+      return { k: 'who' };
     case 'room':
       return { k: 'room', ad: readAd(m.ad) };
     case 'join':
@@ -448,6 +541,7 @@ function read(text: string): Message | null {
         name: cleanName(m.name),
         code: typeof m.code === 'string' ? normalizeCode(m.code) : null,
         version: m.version,
+        key: typeof m.key === 'string' ? m.key.slice(0, 64) : '',
       };
     case 'lobby': {
       const room = readRoom(m.room);

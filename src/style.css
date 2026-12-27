@@ -1854,6 +1854,33 @@ body.natale .hub-play button {
 .lobby .lobby-remove:active {
   transform: translateY(-50%);
 }
+.lobby-qr {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+.lobby-qr div {
+  display: flex;
+  flex: 1;
+  gap: 20px;
+  justify-content: center;
+  min-height: 0;
+}
+.lobby-qr :is(canvas, video) {
+  min-width: 0;
+  max-width: 48%;
+  height: 100%;
+  border-radius: 12px;
+  object-fit: contain;
+}
+.lobby-qr canvas {
+  image-rendering: pixelated;
+}
+.lobby-qr .mirror {
+  transform: scaleX(-1);
+}
 .lobby-request {
   display: flex;
   align-items: center;

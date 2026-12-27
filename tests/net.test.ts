@@ -328,6 +328,7 @@ describe('partita in rete', () => {
         ack: 0,
         held: [],
         state: {},
+        away: [],
         first: 1,
         events: [],
       });

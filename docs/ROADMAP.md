@@ -334,10 +334,13 @@ Fino a 4 dispositivi nella stessa rete, un giocatore per dispositivo; gli slot v
   - chi ospita calcola la partita, gli altri la prevedono fino ad adesso (`src/net/NetPlay.ts`); suoni e animazioni viaggiano con lo stato, ripetuti finché non sono confermati
   - in Pappa la reazione si misura da quando il coperchio si apre sullo schermo di ognuno
   - la pausa di chi ospita ferma tutti, quella di un ospite apre solo il suo menu; rivincita e ritorno alla stanza li decide chi ospita
-  - per ora il gatto di chi esce resta fermo fino a fine partita
 - [x] **Fase 4** — Scaccia la palla e Corsa pazza in rete (provate tra tre browser sullo stesso PC: da provare su dispositivi veri):
   - ogni dispositivo prevede solo il movimento (`predicted` nella configurazione della partita): gol, palle nuove, giri, cacchette pestate e fine li decide chi ospita
   - quando la previsione sbaglia, lo scarto si riassorbe nel disegno in circa un decimo di secondo (`src/net/Corrections.ts`)
   - in Scaccia ognuno vede il suo gatto in basso: il campo si gira solo nel disegno (`src/games/scaccia/view.ts`)
   - in rete si guida coi tasti di un gatto qualsiasi, anche per le direzioni
-- [ ] **Fase 5** — la CPU subentra a chi esce e gli restituisce il gatto se rientra; aggancio con QR senza internet.
+- [x] **Fase 5** — uscite, rientri e aggancio senza internet (provati tra browser sullo stesso PC: da provare su dispositivi veri):
+  - chi non si fa sentire per 1,5 secondi lascia il gatto a una CPU di riserva (`HostPlay.cpuPlays`), e lo riprende appena torna; accanto al suo nome compare "CPU per …"
+  - perso il collegamento, chi era in partita rientra da solo se chi ospita torna entro due minuti; con la pagina ricaricata basta toccare la stanza, senza nuova conferma (chiave segreta del dispositivo, `Lobby.ts`)
+  - il gatto di chi manca resta riservato fino a fine partita; se sparisce chi ospita la partita finisce per tutti
+  - QR: chi ospita mostra il suo codice e legge la risposta dell'altro (`src/net/qrLink.ts`, `src/hub/QrPanel.ts`); serve una fotocamera su entrambi

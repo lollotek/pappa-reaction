@@ -96,8 +96,12 @@ export class ScacciaSession implements GameSession {
       now,
     );
     const profile = scacciaTuning.cpu[this.request.difficulty];
+    // In rete ogni altra persona ha una CPU di riserva, che gioca solo quando lei manca.
+    const spare = (p: number) => this.request.net?.role === 'host' && p !== this.request.net.me;
     this.cpus = this.request.players.flatMap((c, p) =>
-      c === 'cpu' ? [new ScacciaCpu(p, profile, new Rng(this.seed + 7919 * (p + 1)))] : [],
+      c === 'cpu' || spare(p)
+        ? [new ScacciaCpu(p, profile, new Rng(this.seed + 7919 * (p + 1)))]
+        : [],
     );
     this.deps.audio.stopMusic();
     this.tempo = 0;
@@ -139,6 +143,8 @@ export class ScacciaSession implements GameSession {
         .map((i) => ({ player: i.player, t: this.clock.toGame(i.t) }));
       const cpuControls = new Map<number, PaddleControl>();
       for (const cpu of this.cpus) {
+        if (this.request.players[cpu.player] !== 'cpu' && !net?.cpuPlays(cpu.player, realNow))
+          continue;
         cpuControls.set(cpu.player, cpu.control(m.time, m));
         smashes.push(...cpu.drainSmashes());
       }
@@ -173,6 +179,10 @@ export class ScacciaSession implements GameSession {
       () => scacciaPoses(m),
     );
     m.drainEvents(); // previsti: contano quelli di chi ospita
+    if (net.takeLate()) {
+      this.hud?.catchUp(m);
+      this.show([{ type: 'phase', phase: m.phase, t: m.phaseStart }]);
+    }
     this.show(net.sync.drainEvents() as ScacciaEvent[]);
     this.updateTempo(now);
     this.draw(now, this.view.match(m, net.corrections));

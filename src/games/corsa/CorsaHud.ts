@@ -99,7 +99,7 @@ export class CorsaHud {
           <span class="hud-score">–</span>
           <span class="hud-key corsa-traps"></span>
           <span class="hud-key"><span class="kbd-only">${arrows} cacca <kbd>${keyLabel(k.dash)}</kbd></span></span>`;
-        if (net && i !== net.me) showPlayerName(panel.querySelector('.kbd-only')!, net.names[i]);
+        if (net && i !== net.me) showPlayerName(panel.querySelector('.kbd-only')!, net.names[i], i);
         this.root.appendChild(panel);
         this.panels.push(panel);
         this.places.push(panel.querySelector('.hud-score')!);

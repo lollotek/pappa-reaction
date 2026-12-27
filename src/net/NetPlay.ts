@@ -12,7 +12,12 @@ export interface NetInfo {
   readonly me: number;
   /** Nome di chi gioca ogni gatto, `null` per le CPU. */
   readonly names: readonly (string | null)[];
+  /** Gatti di persone assenti, giocati per ora da una CPU. */
+  readonly away: readonly number[];
 }
+
+/** Senza notizie per questo tempo il gatto lo prende una CPU, finché l'altro non torna. */
+export const CPU_AFTER_MS = 1500;
 
 /** Partita in rete vista da chi ospita: la logica gira qui. */
 export class HostPlay implements NetInfo {
@@ -21,11 +26,10 @@ export class HostPlay implements NetInfo {
   readonly names: readonly (string | null)[];
   readonly sync = new HostSync();
 
-  constructor(bridge: NetBridge) {
+  constructor(private readonly bridge: NetBridge) {
     this.me = bridge.me;
     this.names = bridge.setup.names;
-    for (const p of bridge.others)
-      this.sync.addGuest(p, { send: (channel, text) => bridge.send(p, channel, text) });
+    for (const p of bridge.others) this.back(p);
     this.sync.begin(bridge.setup.match);
   }
 
@@ -35,6 +39,29 @@ export class HostPlay implements NetInfo {
 
   gone(player: number): void {
     this.sync.removeGuest(player);
+  }
+
+  /** Entra, o rientra, il dispositivo di quel gatto. */
+  back(player: number): void {
+    this.sync.addGuest(player, {
+      send: (channel, text) => this.bridge.send(player, channel, text),
+    });
+  }
+
+  /** Quel gatto (di una persona) lo gioca adesso una CPU. */
+  cpuPlays(player: number, realNow: number): boolean {
+    return player !== this.me && this.sync.silence(player, realNow) > CPU_AFTER_MS;
+  }
+
+  get away(): readonly number[] {
+    return this.sync.away;
+  }
+
+  /** Aggiorna chi è assente, per i nomi a schermo di tutti. */
+  updateAway(realNow: number): void {
+    this.sync.away = this.names.flatMap((n, p) =>
+      n !== null && this.cpuPlays(p, realNow) ? [p] : [],
+    );
   }
 
   /** Tutti hanno aperto la partita. */
@@ -56,6 +83,7 @@ export class GuestPlay implements NetInfo {
   /** Stato su cui poggia la previsione in corso, e ultima pressione già applicata. */
   private basedOn = 0;
   private applied = 0;
+  private checkedLate = false;
 
   constructor(bridge: NetBridge) {
     this.me = bridge.me;
@@ -69,6 +97,26 @@ export class GuestPlay implements NetInfo {
 
   receive(_player: number, text: string, now: number): void {
     this.sync.receive(text, now);
+  }
+
+  get away(): readonly number[] {
+    return this.sync.away;
+  }
+
+  /**
+   * Vero una volta sola se si è entrati a partita già avanti: gli eventi vecchi
+   * si buttano e chi chiama mette a schermo la situazione attuale.
+   */
+  takeLate(): boolean {
+    if (this.checkedLate || !this.sync.ready) return false;
+    this.checkedLate = true;
+    if (this.sync.firstEvent <= 1) return false;
+    this.sync.drainEvents();
+    return true;
+  }
+
+  back(): void {
+    /* solo chi ospita tiene il conto */
   }
 
   gone(): void {

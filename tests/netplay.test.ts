@@ -95,6 +95,8 @@ function play<S extends Session, E extends { type: string }>(
   steer: (d: Device<S, E>) => Axis = () => NO_AXIS,
   /** Dopo ogni fotogramma, coi dispositivi allo stesso istante. */
   watch: (devices: Device<S, E>[]) => void = () => {},
+  /** Un ospite sparisce in questo intervallo, poi torna con la pagina ricaricata. */
+  outage?: { player: number; from: number; to: number },
 ) {
   const rng = new Rng(seed);
   const people = Array.from({ length: humans }, (_, p) => p);
@@ -118,7 +120,7 @@ function play<S extends Session, E extends { type: string }>(
             devices[to].net.receive(from, text, now + devices[to].skew),
           ),
         );
-  for (const player of people) {
+  const connect = (player: number): Device<S, E> => {
     const bridge: NetBridge = {
       role: player === 0 ? 'host' : 'guest',
       me: player,
@@ -138,12 +140,24 @@ function play<S extends Session, E extends { type: string }>(
       audio: silent,
     } as unknown as SessionDeps;
     const session = create(deps, scene, net, setup);
-    devices.push({ player, skew: player * 54_321, scene, session, net });
-  }
+    return { player, skew: player * 54_321, scene, session, net };
+  };
+  for (const player of people) devices.push(connect(player));
   let end = Infinity;
+  let out = false;
   for (let now = 0; now < Math.min(end, 240_000); now += FRAME) {
     for (const l of links.values()) l.advance(now);
+    const isOut = outage !== undefined && now >= outage.from && now < outage.to;
+    if (outage && isOut !== out) {
+      if (isOut) devices[0].net.gone(outage.player);
+      else {
+        devices[outage.player] = connect(outage.player);
+        devices[0].net.back(outage.player);
+      }
+      out = isOut;
+    }
     for (const d of devices) {
+      if (isOut && d.player === outage.player) continue;
       const local = now + d.skew;
       const at = bot(d, local);
       const presses =
@@ -443,6 +457,96 @@ describe('Scaccia in rete', () => {
     expect(quantile(gaps, 0.95)).toBeLessThan(maxGap);
     // Nessuno scatto più grande di quelli che la partita fa da sola (rinvii del cuscino).
     expect(Math.max(...jumps)).toBeLessThan(Math.max(...hostJumps) + 0.05);
+  });
+});
+
+describe('chi esce e rientra', () => {
+  const outage = { player: 1, from: 6000, to: 14_000 };
+  const during = (e: { t: number }) => e.t > outage.from + 300 && e.t < outage.to;
+
+  it('Corsa: intanto corre una CPU, poi si riprende da dove si è', () => {
+    const track: number[] = [];
+    const devices = play<CorsaSession, CorsaEvent>(
+      GOOD,
+      3,
+      7,
+      (deps, scene, net, setup) =>
+        new CorsaSession(deps, scene as unknown as CorsaScene, request(setup, net), 0),
+      () => null,
+      (d) => {
+        // Chi c'è corre; Bruno (1) sta fermo: se avanza, è la CPU.
+        if (d.player === 1) return NO_AXIS;
+        const { pos } = d.session.match.runners[d.player];
+        const to = lanePoint(project(pos, corsaTuning).s + 2.8, 0, corsaTuning);
+        return { x: to.x - pos.x, y: to.y - pos.y };
+      },
+      (all) => track.push(all[0].session.match.runners[1].dist),
+      outage,
+    );
+    const at = (ms: number) => track[Math.floor(ms / FRAME)];
+    expect(Math.abs(at(5900) - at(3000))).toBeLessThan(1);
+    expect(at(13_900) - at(6300)).toBeGreaterThan(20);
+    expect(Math.abs(at(17_000) - at(14_800))).toBeLessThan(1);
+    const [host, back] = devices;
+    expect(back.session.match.standings).toEqual(host.session.match.standings);
+    // Rientrato: prima la situazione com'è, poi solo gli eventi nuovi.
+    expect(back.scene.events[0]).toMatchObject({ type: 'phase', phase: 'play' });
+    expect(back.scene.events.at(-1)).toEqual(host.scene.events.at(-1));
+    expect(back.scene.events.slice(1).every((e) => e.t > outage.to - 100)).toBe(true);
+  });
+
+  it('Scaccia, Graffio e Pappa: la CPU gioca per chi manca', () => {
+    const scaccia = play<ScacciaSession, ScacciaEvent>(
+      GOOD,
+      2,
+      4,
+      (deps, scene, net, setup) =>
+        new ScacciaSession(deps, scene as unknown as ScacciaScene, request(setup, net), 0),
+      () => null,
+      undefined,
+      undefined,
+      { ...outage, to: 40_000 },
+    );
+    const hits = scaccia[0].scene.events.filter((e) => e.type === 'hit' && e.player === 1);
+    expect(hits.some((e) => e.t > outage.from + 300 && e.t < 40_000)).toBe(true);
+
+    const graffio = play<GraffioSession, GraffioEvent>(
+      GOOD,
+      2,
+      3,
+      (deps, scene, net, setup) =>
+        new GraffioSession(deps, scene as unknown as GraffioScene, request(setup, net), 0),
+      () => null,
+      undefined,
+      undefined,
+      outage,
+    );
+    const cuts = graffio[0].scene.events.filter(
+      (e) => e.type === 'cut' && e.result.player === 1 && e.result.whiff === null,
+    );
+    expect(cuts.some(during)).toBe(true);
+    expect(graffio[1].session.match.scores).toEqual(graffio[0].session.match.scores);
+
+    const pappa = play<MatchSession, RoundEvent>(
+      GOOD,
+      2,
+      5,
+      (deps, scene, net, setup) =>
+        new MatchSession(
+          { ...deps, scene: scene as unknown as MatchScene },
+          { ...request(setup, net), roundCount: 3, keys: [], trickyReferee: false },
+          0,
+        ),
+      () => null,
+      undefined,
+      undefined,
+      { ...outage, to: 30_000 },
+    );
+    const moves = pappa[0].scene.events.filter(
+      (e) => (e.type === 'dash' || e.type === 'poop') && e.player === 1,
+    );
+    expect(moves.length).toBeGreaterThan(0);
+    expect(moves.every((e) => e.t > outage.from && e.t < 30_100)).toBe(true);
   });
 });
 

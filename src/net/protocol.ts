@@ -7,7 +7,7 @@ import { decode, encode, type Snapshot } from './snapshot';
  */
 
 /** Da alzare quando cambiano i messaggi: versioni diverse non giocano insieme. */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 /**
  * Un collegamento con un altro dispositivo.
@@ -63,6 +63,8 @@ export interface StateMessage {
   /** Comandi in uso per ogni gatto, CPU comprese: servono a prevedere il movimento. */
   held: Held[];
   state: Snapshot;
+  /** Gatti di persone assenti, giocati per ora da una CPU. */
+  away: number[];
   /**
    * Eventi (suoni, animazioni) non ancora confermati da chi legge, numerati da
    * `first`. Ripetuti in ogni stato: un pacchetto perso costa un fotogramma,
@@ -149,6 +151,7 @@ export function readHost(text: string): HostMessage | null {
     ack: m.ack,
     held: held as Held[],
     state: m.state,
+    away: Array.isArray(m.away) ? m.away.filter(isNumber) : [],
     first: m.first,
     events: m.events,
   };

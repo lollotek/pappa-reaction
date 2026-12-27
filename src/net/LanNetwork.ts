@@ -2,6 +2,7 @@ import { joinRoom as joinMqtt } from '@trystero-p2p/mqtt';
 import { joinRoom as joinNostr } from '@trystero-p2p/nostr';
 import { LAN_ONLY } from './discover';
 import type { Channel } from './protocol';
+import { fromSdp, packQr, readQr, toSdp, type QrLink } from './qrLink';
 
 const APP_ID = 'priamo-stadium';
 /** Due relay insieme: se uno non risponde ci si trova con l'altro. */
@@ -19,6 +20,8 @@ const BEAT_EVERY = 5;
 const SILENCE_MS = 8000;
 /** Prefisso dei saluti, che non sono messaggi della lobby né della partita. */
 const HELLO = '~';
+/** Aggancio con QR: attesa massima degli indirizzi locali. */
+const GATHER_MS = 3000;
 
 /**
  * Uscite in corso, di tutta la pagina: la libreria non fa rientrare in una
@@ -35,6 +38,21 @@ export interface NetworkEvents {
   message(id: string, channel: Channel, text: string): void;
 }
 
+/** Primo QR, di chi ospita: aspetta la risposta dell'altro dispositivo. */
+export interface QrOffer {
+  text: string;
+  accept(answer: string): Promise<void>;
+  /** Rinuncia, se non ci si è già collegati. */
+  cancel(): void;
+}
+
+/** Secondo QR, di chi entra. */
+export interface QrAnswer {
+  text: string;
+  code: string;
+  cancel(): void;
+}
+
 /**
  * Dispositivi raggiungibili nella rete locale. Li trova con i relay pubblici
  * e ci parla in WebRTC diretto. Lo stesso dispositivo può arrivare da più
@@ -47,6 +65,8 @@ export class LanNetwork {
   ).join('');
   private readonly rooms = new Map<string, AnyRoom[]>();
   private readonly devices = new Map<string, Wire[]>();
+  /** Collegamenti fatti coi QR: non hanno una stanza che li chiuda. */
+  private readonly byHand = new Set<RTCPeerConnection>();
   private closed = false;
 
   constructor(private readonly events: NetworkEvents) {}
@@ -84,6 +104,7 @@ export class LanNetwork {
       await new Promise((r) => window.setTimeout(r, graceMs));
       for (const wires of this.devices.values()) wires.forEach((w) => w.stop());
       this.devices.clear();
+      this.byHand.forEach((pc) => pc.close());
       await Promise.allSettled(rooms.flat().map((r) => r.leave()));
     });
   }
@@ -107,7 +128,53 @@ export class LanNetwork {
     return wire !== undefined;
   }
 
-  private wire(pc: RTCPeerConnection): void {
+  // ---------------------------------------------------------------- QR
+
+  async offer(code: string): Promise<QrOffer> {
+    const { pc, cancel } = this.manual();
+    try {
+      await pc.setLocalDescription(await pc.createOffer());
+      const text = await describe(pc, 'offer', code);
+      const accept = async (answer: string) => {
+        const link = readQr(answer);
+        if (link?.kind !== 'answer') throw new Error('QR non valido');
+        await pc.setRemoteDescription({ type: 'answer', sdp: toSdp(link) });
+      };
+      return { text, accept, cancel };
+    } catch (e) {
+      cancel();
+      throw e;
+    }
+  }
+
+  async answer(offer: string): Promise<QrAnswer> {
+    const link = readQr(offer);
+    if (link?.kind !== 'offer') throw new Error('QR non valido');
+    const { pc, cancel } = this.manual();
+    try {
+      await pc.setRemoteDescription({ type: 'offer', sdp: toSdp(link) });
+      await pc.setLocalDescription(await pc.createAnswer());
+      return { text: await describe(pc, 'answer', link.code), code: link.code, cancel };
+    } catch (e) {
+      cancel();
+      throw e;
+    }
+  }
+
+  private manual(): { pc: RTCPeerConnection; cancel: () => void } {
+    const pc = new RTCPeerConnection(LAN_ONLY);
+    this.byHand.add(pc);
+    const wire = this.wire(pc);
+    const cancel = () => {
+      if (wire.linked) return;
+      wire.stop();
+      pc.close();
+      this.byHand.delete(pc);
+    };
+    return { pc, cancel };
+  }
+
+  private wire(pc: RTCPeerConnection): Wire {
     const wire: Wire = new Wire(pc, this.id, {
       up: (id) => {
         if (this.closed || id === this.id) return;
@@ -132,7 +199,26 @@ export class LanNetwork {
         if (this.devices.has(id)) this.events.message(id, channel, text);
       },
     });
+    return wire;
   }
+}
+
+/** Testo del QR, quando il browser ha finito di elencare i suoi indirizzi. */
+async function describe(
+  pc: RTCPeerConnection,
+  kind: QrLink['kind'],
+  code: string,
+): Promise<string> {
+  await new Promise<void>((done) => {
+    if (pc.iceGatheringState === 'complete') return done();
+    pc.addEventListener('icegatheringstatechange', () => {
+      if (pc.iceGatheringState === 'complete') done();
+    });
+    window.setTimeout(done, GATHER_MS);
+  });
+  const link = fromSdp(pc.localDescription?.sdp ?? '', kind, code);
+  if (!link) throw new Error('Nessun indirizzo locale');
+  return packQr(link);
 }
 
 interface WireEvents {
@@ -183,6 +269,11 @@ class Wire {
     } catch {
       /* coda piena o canale in chiusura: se cade del tutto lo dicono i saluti */
     }
+  }
+
+  /** Collegato almeno una volta. */
+  get linked(): boolean {
+    return this.heardAt > 0;
   }
 
   stop(): void {

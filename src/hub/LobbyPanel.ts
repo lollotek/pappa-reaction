@@ -10,8 +10,13 @@ import { PROTOCOL_VERSION } from '../net/protocol';
 import type { NetSetup } from '../net/setup';
 import type { MenuKey } from '../ui/MenuModel';
 import { onTap } from '../ui/tap';
+import type { QrPanel } from './QrPanel';
 
 const NAME_KEY = 'priamo.netName';
+/** Chiave segreta del dispositivo: la vede solo chi ospita, per ridare il gatto a chi rientra. */
+const DEVICE_KEY = 'priamo.netKey';
+/** Perso chi ospita, per quanto si resta pronti a rientrare da soli. */
+const COME_BACK_MS = 120_000;
 /** Col codice, se nessuno risponde entro questo tempo si smette di cercare. */
 const SEARCH_MS = 20_000;
 /** "Indietro" dentro una stanza: va premuto due volte entro questo tempo. */
@@ -23,7 +28,7 @@ const NOTICES: Record<Notice, string> = {
   version: 'Versioni diverse del gioco: ricarica la pagina su tutti i dispositivi.',
   closed: 'La stanza è stata chiusa.',
   removed: 'Chi ospita ti ha tolto dalla stanza.',
-  hostGone: 'Collegamento perso con chi ospita.',
+  hostGone: 'Collegamento perso con chi ospita: se torna, rientri da solo.',
   notFound: 'Nessuna stanza con questo codice in questa rete Wi-Fi.',
 };
 
@@ -61,6 +66,12 @@ export class LobbyPanel {
   /** Partita aperta sopra l'hub e chi l'ascolta. */
   private match: NetSetup | null = null;
   private game: BridgeEvents | null = null;
+  /** Altri gatti della partita col dispositivo collegato. */
+  private here: number[] = [];
+  private comeBackTimer = 0;
+  /** Stanza letta dal QR, in cui entrare appena collegati. */
+  private qrCode: { code: string; name: string } | null = null;
+  private qr: QrPanel | null = null;
   private closed = false;
 
   constructor(
@@ -76,6 +87,7 @@ export class LobbyPanel {
           <label>Il tuo nome<input class="lobby-name" maxlength="12" autocomplete="off" enterkeyhint="done" /></label>
           <button type="button" class="lobby-main" data-tap="host">Ospita una partita</button>
           <label>Hai un codice?<span class="lobby-row"><input class="lobby-code" maxlength="${CODE_LENGTH}" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" /><button type="button" data-tap="code">Entra</button></span></label>
+          <button type="button" data-tap="qr">Entra con un QR (senza internet)</button>
         </section>
         <section><h3>Partite vicine</h3><div class="lobby-list"></div></section>
       </div>
@@ -94,12 +106,11 @@ export class LobbyPanel {
     const supported = window.isSecureContext && 'RTCPeerConnection' in window;
     this.net = supported
       ? new LanNetwork({
-          deviceJoined: (id) => this.lobby.deviceJoined(id),
-          deviceGone: (id) => {
-            const player = this.lobby.matchIds.indexOf(id);
-            if (this.match && player >= 0) this.game?.gone(player);
-            this.lobby.deviceGone(id);
+          deviceJoined: (id) => {
+            this.closeQr();
+            this.lobby.deviceJoined(id);
           },
+          deviceGone: (id) => this.lobby.deviceGone(id),
           message: (id, channel, text) => {
             if (channel === 'safe') return this.lobby.receive(id, text);
             const player = this.lobby.matchIds.indexOf(id);
@@ -112,6 +123,7 @@ export class LobbyPanel {
       (id, text) => this.net?.send(id, 'safe', text),
       () => this.changed(),
       secureRandom,
+      this.deviceKey(),
     );
     if (this.net) void this.findNearby(this.net);
     else this.netState = 'unsupported';
@@ -131,6 +143,8 @@ export class LobbyPanel {
     if (this.closed) return;
     this.closed = true;
     window.clearTimeout(this.searchTimer);
+    window.clearTimeout(this.comeBackTimer);
+    this.qr?.close();
     this.lobby.leave();
     this.opts.keepAwake(false);
     this.el.remove();
@@ -146,6 +160,10 @@ export class LobbyPanel {
 
   /** Indietro: `true` se si resta nel pannello. */
   back(): boolean {
+    if (this.qr) {
+      this.closeQr();
+      return true;
+    }
     if (this.lobby.mode === 'idle') return false;
     if (this.lobby.mode !== 'asking' && performance.now() > this.confirmUntil) {
       this.confirmUntil = performance.now() + CONFIRM_MS;
@@ -252,6 +270,10 @@ export class LobbyPanel {
         l.joinCode(code, this.saveName());
         return;
       }
+      case 'qr':
+      case 'invite':
+        void this.openQr();
+        return;
       case 'join':
         l.join(arg, this.saveName());
         return;
@@ -294,6 +316,7 @@ export class LobbyPanel {
     const lobby = this.lobby;
     const ids = lobby.matchIds;
     const me = lobby.seat;
+    const present = () => this.present();
     this.game = null;
     this.opts.onMatch({
       role: lobby.mode === 'host' ? 'host' : 'guest',
@@ -302,7 +325,7 @@ export class LobbyPanel {
         return lobby.match ?? setup;
       },
       get others() {
-        return lobby.matchIds.flatMap((id, p) => (id && p !== me ? [p] : []));
+        return present();
       },
       send: (player, channel, text) => {
         const id = (lobby.match ? lobby.matchIds : ids)[player];
@@ -312,6 +335,55 @@ export class LobbyPanel {
       rematch: () => this.startMatch(),
       quit: () => this.quitMatch(),
     });
+  }
+
+  /** Gatti degli altri che adesso hanno il loro dispositivo collegato. */
+  private present(): number[] {
+    const { matchIds, room, seat } = this.lobby;
+    return matchIds.flatMap((id, p) => (id && p !== seat && room?.seats[p]?.id === id ? [p] : []));
+  }
+
+  // ---------------------------------------------------------------- QR
+
+  private async openQr(): Promise<void> {
+    if (!this.net || this.qr) return;
+    const name = this.saveName();
+    const { QrPanel } = await import('./QrPanel');
+    if (this.closed || this.qr) return;
+    this.qr = new QrPanel({
+      net: this.net,
+      code: this.lobby.mode === 'host' ? this.lobby.room!.code : null,
+      onCode: (code) => (this.qrCode = { code, name }),
+    });
+    this.el.append(this.qr.el);
+    this.opts.keepAwake(true);
+    this.render();
+  }
+
+  /** Chiuso a mano o perché ci si è collegati: in questo caso si entra nella stanza letta. */
+  private closeQr(): void {
+    this.qr?.close();
+    this.qr = null;
+    const read = this.qrCode;
+    this.qrCode = null;
+    if (read && this.lobby.mode === 'idle') this.lobby.joinCode(read.code, read.name);
+    else this.changed();
+  }
+
+  private deviceKey(): string {
+    const { store } = this.opts;
+    let key = store?.getItem(DEVICE_KEY);
+    if (!key) {
+      key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+        b.toString(16).padStart(2, '0'),
+      ).join('');
+      try {
+        store?.setItem(DEVICE_KEY, key);
+      } catch {
+        /* memoria bloccata: la chiave vale finché la pagina resta aperta */
+      }
+    }
+    return key;
   }
 
   private saveName(): string {
@@ -341,7 +413,15 @@ export class LobbyPanel {
     window.clearTimeout(this.searchTimer);
     if (l.mode === 'asking' && l.searching !== null)
       this.searchTimer = window.setTimeout(() => l.giveUp(), SEARCH_MS);
-    this.opts.keepAwake(l.mode === 'host' || l.mode === 'guest');
+    window.clearTimeout(this.comeBackTimer);
+    if (l.comeBack) this.comeBackTimer = window.setTimeout(() => (l.comeBack = null), COME_BACK_MS);
+    this.opts.keepAwake(l.mode === 'host' || l.mode === 'guest' || this.qr !== null);
+    const was = this.here;
+    this.here = l.match ? this.present() : [];
+    if (l.match && l.match === this.match) {
+      for (const p of was) if (!this.here.includes(p)) this.game?.gone(p);
+      for (const p of this.here) if (!was.includes(p)) this.game?.back(p);
+    }
     if (l.match !== this.match) {
       const before = this.match;
       this.match = l.match;
@@ -361,8 +441,9 @@ export class LobbyPanel {
     const focused = (document.activeElement as HTMLElement | null)?.dataset?.tap;
     const inside = l.mode === 'host' || l.mode === 'guest';
     this.noticeEl.textContent = this.message || (l.notice ? NOTICES[l.notice] : this.hint());
-    this.home.hidden = inside;
-    this.roomEl.hidden = !inside;
+    this.home.hidden = inside || this.qr !== null;
+    this.roomEl.hidden = !inside || this.qr !== null;
+    this.noticeEl.hidden = this.qr !== null;
     if (inside) this.roomEl.replaceChildren(...this.roomView());
     else {
       this.el.querySelector('.lobby-list')!.replaceChildren(...this.nearbyView());
@@ -407,9 +488,15 @@ export class LobbyPanel {
       const b = button(`join:${id}`, 'lobby-ad');
       const game = GAMES.find((g) => g.id === ad.game)!;
       const old = ad.version !== PROTOCOL_VERSION;
-      const free = old ? 'altra versione' : ad.free === 0 ? 'piena' : `${ad.free} posti`;
+      const free = old
+        ? 'altra versione'
+        : ad.playing
+          ? 'partita in corso'
+          : ad.free === 0
+            ? 'piena'
+            : `${ad.free} posti`;
       b.append(make('b', '', ad.name), make('span', '', `${game.title.join(' ')} · ${free}`));
-      b.disabled = l.mode === 'asking' || old || ad.free === 0;
+      b.disabled = l.mode === 'asking' || old || (ad.free === 0 && !ad.playing);
       return b;
     });
   }
@@ -435,6 +522,7 @@ export class LobbyPanel {
     else pick.append(title);
     left.append(code, pick);
     if (hosting) {
+      code.append(button('invite', '', 'QR', 'Fai entrare con un QR, senza internet'));
       const start = button('start', 'lobby-main', 'Inizia');
       const why = room.seats.filter(Boolean).length < 2 ? 'Aspetta almeno un altro giocatore.' : '';
       start.disabled = why !== '';

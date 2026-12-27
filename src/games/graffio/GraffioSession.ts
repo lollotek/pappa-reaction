@@ -65,8 +65,12 @@ export class GraffioSession implements GameSession {
       now,
     );
     const profile = graffioTuning.cpu[this.request.difficulty];
+    // In rete ogni altra persona ha una CPU di riserva, che gioca solo quando lei manca.
+    const spare = (p: number) => this.request.net?.role === 'host' && p !== this.request.net.me;
     this.cpus = this.request.players.flatMap((c, p) =>
-      c === 'cpu' ? [new GraffioCpu(p, profile, new Rng(this.seed + 7919 * (p + 1)))] : [],
+      c === 'cpu' || spare(p)
+        ? [new GraffioCpu(p, profile, new Rng(this.seed + 7919 * (p + 1)))]
+        : [],
     );
     this.deps.audio.stopMusic();
     this.scene.effects = this.request.screenEffects;
@@ -105,8 +109,11 @@ export class GraffioSession implements GameSession {
       const presses: GraffioPress[] = input.presses
         .filter((i) => i.action === 'dash' && this.request.players[i.player] === 'human')
         .map((i) => ({ player: i.player, t: Math.min(now, this.clock.toGame(i.t)) }));
-      for (const cpu of this.cpus) presses.push(...cpu.drain(m, now));
-      if (net) presses.push(...net.sync.drain(now).filter((i) => i.action === 'dash'));
+      const byCpu = (p: number) =>
+        this.request.players[p] === 'cpu' || (net?.cpuPlays(p, realNow) ?? false);
+      for (const cpu of this.cpus) if (byCpu(cpu.player)) presses.push(...cpu.drain(m, now));
+      if (net)
+        presses.push(...net.sync.drain(now).filter((i) => i.action === 'dash' && !byCpu(i.player)));
       m.advanceTo(now, presses);
       this.handle(m.drainEvents());
     }
@@ -123,6 +130,10 @@ export class GraffioSession implements GameSession {
     );
     const now = net.sync.gameNow(realNow);
     if (net.sync.restore(m)) {
+      if (net.takeLate()) {
+        this.hud?.catchUp(m);
+        this.show([{ type: 'phase', phase: m.phase, round: m.round, t: m.phaseStart }]);
+      }
       m.advanceTo(
         now,
         net.sync.unconfirmed.map((p) => ({ player: net.me, t: Math.min(now, p.t) })),

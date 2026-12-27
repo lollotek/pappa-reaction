@@ -24,8 +24,39 @@ function lan(...ids: string[]) {
     for (const [other, l] of all) if (other !== id) l.deviceGone(id);
     flush();
   };
-  return { get: (id: string) => all.get(id)!, flush, cut, queue };
+  /** Torna la stessa pagina (`as` assente) o una ricaricata, con la stessa chiave. */
+  const back = (id: string, as = id) => {
+    if (as !== id) {
+      all.set(
+        as,
+        new Lobby(
+          as,
+          (to, text) => queue.push({ from: as, to, text }),
+          undefined,
+          () => 0,
+          id,
+        ),
+      );
+      all.delete(id);
+    }
+    for (const [other, l] of all) {
+      if (other === as) continue;
+      l.deviceJoined(as);
+      all.get(as)!.deviceJoined(other);
+    }
+    flush();
+  };
+  return { back, get: (id: string) => all.get(id)!, flush, cut, queue };
 }
+
+const options = {
+  difficulty: 'normale',
+  roundCount: 3,
+  trickyReferee: false,
+  targetScore: 5,
+  timeLimit: false,
+  lapCount: 3,
+} as const;
 
 const names = (l: Lobby) => l.room?.seats.map((s) => s?.name ?? null);
 
@@ -36,7 +67,10 @@ describe('stanza in Wi-Fi', () => {
     a.host('Anna', 'graffio');
     net.flush();
     expect(b.nearby).toEqual([
-      { id: 'a', ad: { name: 'Anna', game: 'graffio', free: 3, version: PROTOCOL_VERSION } },
+      {
+        id: 'a',
+        ad: { name: 'Anna', game: 'graffio', free: 3, version: PROTOCOL_VERSION, playing: false },
+      },
     ]);
     b.join('a', 'Bruno');
     net.flush();
@@ -193,14 +227,6 @@ describe('stanza in Wi-Fi', () => {
     net.flush();
     a.accept('b');
     net.flush();
-    const options = {
-      difficulty: 'normale',
-      roundCount: 3,
-      trickyReferee: false,
-      targetScore: 5,
-      timeLimit: false,
-      lapCount: 3,
-    } as const;
     b.start(options);
     net.flush();
     expect(a.match).toBeNull();
@@ -228,6 +254,107 @@ describe('stanza in Wi-Fi', () => {
     net.flush();
     expect([a.match, b.match, c.match]).toEqual([null, null, null]);
     expect(b.room?.playing).toBe(false);
+  });
+
+  describe('rientro a partita in corso', () => {
+    /** Anna ospita, Bruno e Carla giocano. */
+    const playing = () => {
+      const net = lan('a', 'b', 'c', 'x', 'y');
+      const [a, b, c] = [net.get('a'), net.get('b'), net.get('c')];
+      a.host('Anna', 'corsa');
+      b.joinCode('AAAA', 'Bruno');
+      c.joinCode('AAAA', 'Carla');
+      net.flush();
+      a.start(options);
+      net.flush();
+      expect(b.match).toEqual(a.match);
+      return { net, a, b, c };
+    };
+
+    it('chi perde il collegamento riprende da solo il suo gatto', () => {
+      const { net, a, b } = playing();
+      a.deviceGone('b');
+      b.deviceGone('a');
+      net.flush();
+      expect([b.mode, b.notice, b.match]).toEqual(['idle', 'hostGone', null]);
+      expect(names(a)).toEqual(['Anna', null, 'Carla', null]);
+      net.back('b');
+      expect(b.mode).toBe('guest');
+      expect(b.match).toEqual(a.match);
+      expect(names(a)).toEqual(['Anna', 'Bruno', 'Carla', null]);
+      expect(a.requests).toEqual([]);
+    });
+
+    it('se solo un lato ha perso l’altro si ritrovano lo stesso', () => {
+      const one = playing();
+      const before = one.b.match;
+      one.a.deviceGone('b'); // Bruno non se n'è accorto
+      one.a.deviceJoined('b');
+      one.net.flush();
+      expect(names(one.a)).toEqual(['Anna', 'Bruno', 'Carla', null]);
+      expect(one.b.match).toBe(before); // la partita aperta continua
+      const two = playing();
+      two.b.deviceGone('a'); // Anna non se n'è accorta
+      two.b.deviceJoined('a');
+      two.net.flush();
+      expect(two.b.match).toEqual(two.a.match);
+    });
+
+    it('pagina ricaricata: stesso gatto, senza chiedere di nuovo', () => {
+      for (const noticed of [true, false]) {
+        const { net, a } = playing();
+        if (noticed) net.cut('b');
+        net.back('b', 'b2');
+        net.get('b2').join('a', 'Bruno');
+        net.flush();
+        expect(a.matchIds).toEqual(['a', 'b2', 'c', null]);
+        expect(a.requests).toEqual([]);
+        expect(net.get('b2').match).toEqual(a.match);
+      }
+    });
+
+    it('il gatto di chi manca resta suo; chi esce apposta non rientra da solo', () => {
+      const { net, a, b } = playing();
+      b.leave();
+      net.flush();
+      net.back('b');
+      expect(b.mode).toBe('idle');
+      net.get('x').joinCode('AAAA', 'Ics');
+      net.flush();
+      net.get('y').joinCode('AAAA', 'Ipsilon');
+      net.flush();
+      expect(names(a)).toEqual(['Anna', null, 'Carla', 'Ics']);
+      expect(net.get('x').match).toBeNull(); // gioca dalla prossima
+      expect(net.get('y').notice).toBe('full');
+      b.join('a', 'Bruno');
+      net.flush();
+      expect(b.seat).toBe(1);
+      expect(b.match).toEqual(a.match);
+    });
+
+    it('chi è stato tolto deve chiedere di nuovo', () => {
+      const { net, a, b } = playing();
+      a.remove('b');
+      net.flush();
+      b.join('a', 'Bruno');
+      net.flush();
+      expect(b.mode).toBe('asking');
+      expect(a.requests).toHaveLength(1);
+    });
+
+    it('la partita dopo chi manca non c’è più', () => {
+      const { net, a, b } = playing();
+      net.cut('b');
+      b.deviceGone('a');
+      a.start(options);
+      net.flush();
+      net.back('b');
+      expect(b.mode).toBe('guest');
+      expect(b.match).toBeNull();
+      a.start(options);
+      net.flush();
+      expect(b.match).toEqual(a.match);
+    });
   });
 
   it('ripulisce i nomi', () => {

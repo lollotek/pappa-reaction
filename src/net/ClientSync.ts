@@ -37,6 +37,8 @@ export class ClientSync {
   private events: unknown[] = [];
   /** Numero dell'ultimo evento ricevuto. */
   private lastEvent = 0;
+  /** Primo evento ricevuto: oltre 1, la partita era già avanti. */
+  firstEvent = 1;
   private history: { t: number; held: Held }[] = [];
   private lastGame = -Infinity;
   private sentAt = -Infinity;
@@ -67,6 +69,7 @@ export class ClientSync {
     if (m.k === 'pong') return this.clock.add(m.at, m.host, now);
     if (m.match !== this.match) return;
     if (this.latest && m.seq <= this.latest.seq) return;
+    if (!this.latest) this.firstEvent = m.first;
     this.latest = m;
     this.pending = this.pending.filter((p) => p.id > m.ack);
     this.events.push(...m.events.slice(Math.max(0, this.lastEvent + 1 - m.first)));
@@ -81,6 +84,10 @@ export class ClientSync {
   /** Numero dell'ultimo stato ricevuto: cambia quando ne arriva uno nuovo. */
   get stateSeq(): number {
     return this.latest?.seq ?? 0;
+  }
+
+  get away(): readonly number[] {
+    return this.latest?.away ?? [];
   }
 
   get paused(): boolean {

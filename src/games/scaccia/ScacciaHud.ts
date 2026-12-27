@@ -90,7 +90,7 @@ export class ScacciaHud {
                smash <kbd>${keyLabel(k.dash)}</kbd></span>`
         }</span>`;
       if (net && !isCpu && i !== net.me)
-        showPlayerName(panel.querySelector('.hud-key')!, net.names[i]);
+        showPlayerName(panel.querySelector('.hud-key')!, net.names[i], i);
       this.root.appendChild(panel);
       this.panels.push(panel);
       this.scores.push(panel.querySelector('.hud-score')!);
@@ -129,6 +129,14 @@ export class ScacciaHud {
     });
     this.finalPanel.hidden = true;
     this.bubbles.forEach((b) => (b.el.hidden = true));
+  }
+
+  /** Entrati a partita già avanti: punti come stanno adesso. */
+  catchUp(m: ScacciaMatch): void {
+    m.scores.forEach((s, i) => {
+      this.scores[i].textContent = String(s);
+      this.panels[i].classList.toggle('match-point', s === m.config.target - 1);
+    });
   }
 
   onEvent(e: ScacciaEvent, m: ScacciaMatch): void {

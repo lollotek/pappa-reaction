@@ -26,6 +26,8 @@ export interface BridgeEvents {
   /** Rivincita: `setup` del ponte è già quello nuovo. */
   start(): void;
   gone(player: number): void;
+  /** Il dispositivo di quel gatto è rientrato. */
+  back(player: number): void;
 }
 
 export interface BridgeWindow {

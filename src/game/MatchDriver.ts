@@ -11,24 +11,25 @@ import type { MatchMachine, RoundEvent, TimedInput } from '../core/MatchMachine'
  *   driver.afterRender(now, lidVisible);
  */
 export class MatchDriver {
-  private readonly cpuSlots: Set<number>;
-
   constructor(
     readonly machine: MatchMachine,
     readonly cpus: readonly CpuPlayer[],
-  ) {
-    this.cpuSlots = new Set(cpus.map((c) => c.player));
-  }
+    /** In rete una CPU di riserva gioca solo finché la persona manca. */
+    private readonly plays: (player: number) => boolean = () => true,
+  ) {}
 
   /** Applica gli input (umani + CPU) in ordine di tempo e avanza fino a `now`. */
   step(now: number, humanInputs: readonly TimedInput[]): RoundEvent[] {
+    // Anche le CPU a riposo seguono la partita: le loro pressioni si buttano.
+    const byCpu = new Set(this.cpus.map((c) => c.player).filter(this.plays));
     const inputs = [
       // I tasti di uno slot CPU vengono ignorati.
-      ...humanInputs.filter((i) => !this.cpuSlots.has(i.player)),
-      ...this.cpus.flatMap((c) => c.drainDue(now)),
+      ...humanInputs.filter((i) => !byCpu.has(i.player)),
+      ...this.cpus.flatMap((c) => c.drainDue(now)).filter((i) => byCpu.has(i.player)),
     ].sort((a, b) => a.t - b.t);
 
-    for (const input of inputs) this.machine.input(input.player, input.action, input.t, input.shown);
+    for (const input of inputs)
+      this.machine.input(input.player, input.action, input.t, input.shown);
     this.machine.advanceTo(now);
 
     const events = this.machine.drainEvents();

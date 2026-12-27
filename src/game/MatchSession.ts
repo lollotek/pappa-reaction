@@ -56,6 +56,7 @@ export class MatchSession implements GameSession {
   private readonly hud: Hud | null;
   private readonly gameAudio: GameAudio;
   /** Ospite in rete: in quale round e quando il coperchio aperto è comparso qui. */
+  private realNow = 0;
   private lidShown: { round: number; at: number } | null = null;
 
   constructor(
@@ -90,8 +91,10 @@ export class MatchSession implements GameSession {
     // In rete gli eventi li racconta chi ospita, dall'inizio.
     if (net?.role === 'guest') this.machine.drainEvents();
     // Ogni CPU ha il suo Rng derivato dal seed: la stessa partita si può rigiocare.
+    // In rete ogni altra persona ha una CPU di riserva, che gioca solo quando lei manca.
+    const spare = (p: number) => net?.role === 'host' && p !== net.me;
     const cpus = this.options.players.flatMap((c, p) =>
-      c === 'cpu'
+      c === 'cpu' || spare(p)
         ? [
             new CpuPlayer(
               p,
@@ -101,7 +104,13 @@ export class MatchSession implements GameSession {
           ]
         : [],
     );
-    this.driver = new MatchDriver(this.machine, cpus);
+    this.driver = new MatchDriver(
+      this.machine,
+      cpus,
+      (p) =>
+        this.options.players[p] === 'cpu' ||
+        (net?.role === 'host' && net.cpuPlays(p, this.realNow)),
+    );
     this.deps.audio.stopMusic();
     this.deps.scene.reset(net ? this.seed : undefined);
     // Freccina sopra i gatti umani (non nella demo del titolo, che non ha HUD).
@@ -151,6 +160,7 @@ export class MatchSession implements GameSession {
     const net = this.options.net;
     if (net?.role === 'guest') return this.guestFrame(net, realNow, input);
     const inputs = input.presses;
+    this.realNow = realNow;
     const { scene } = this.deps;
     const now = this.clock.now(realNow);
 
@@ -179,6 +189,10 @@ export class MatchSession implements GameSession {
     net.send(realNow, input.presses, undefined, shown);
     const now = net.sync.gameNow(realNow);
     if (net.sync.restore(m)) {
+      if (net.takeLate()) {
+        this.hud?.catchUp(m);
+        this.show([{ type: 'phase', phase: m.phase, round: m.round, t: m.phaseStart }]);
+      }
       for (const p of net.sync.unconfirmed) m.input(net.me, p.action, Math.min(now, p.t), p.shown);
       m.advanceTo(now);
       const own = (e: RoundEvent) =>

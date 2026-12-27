@@ -48,6 +48,7 @@ import { MenuModel, type MenuItem, type MenuKey } from '../ui/MenuModel';
 import { MenuView } from '../ui/MenuView';
 import { PauseButton } from '../ui/PauseButton';
 import { TouchButtons } from '../ui/TouchButtons';
+import { markAway } from '../ui/playerName';
 import type { GameDef, GameSession, SessionDeps, SessionRequest, SettingsAccess } from './GameDef';
 
 type Mode = 'menu' | 'keytest' | 'match' | 'paused';
@@ -219,6 +220,7 @@ export class App<S extends GameSession = GameSession> {
         message: (player, text) => this.net?.receive(player, text, performance.now()),
         start: () => this.startNet(bridge),
         gone: (player) => this.net?.gone(player),
+        back: (player) => this.net?.back(player),
       });
       this.startNet(bridge);
       return;
@@ -430,6 +432,7 @@ export class App<S extends GameSession = GameSession> {
     if (!net || !this.session) return;
     let note = '';
     if (net.role === 'host') {
+      if (this.netWaitUntil === null) net.updateAway(realNow);
       if (this.netWaitUntil !== null && this.mode === 'match') {
         if (net.everyoneIn || realNow > this.netWaitUntil) {
           this.netWaitUntil = null;
@@ -441,6 +444,7 @@ export class App<S extends GameSession = GameSession> {
     }
     if (this.netNote.textContent !== note) this.netNote.textContent = note;
     this.netNote.hidden = note === '' || this.mode !== 'match';
+    markAway(this.deps.container, net.away);
   }
 
   private pause(): void {

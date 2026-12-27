@@ -35,6 +35,8 @@ export class HostSync {
   private seq = 0;
   private sentAt = -Infinity;
   private wasPaused = false;
+  /** Gatti di persone assenti, da dire a tutti. */
+  away: readonly number[] = [];
   /** Eventi che qualcuno deve ancora confermare; il primo ha numero `firstEvent`. */
   private events: unknown[] = [];
   private firstEvent = 1;
@@ -64,6 +66,11 @@ export class HostSync {
   /** Il dispositivo di quel gatto è entrato in questa partita. */
   heard(player: number): boolean {
     return (this.guests.get(player)?.heardAt ?? -Infinity) > -Infinity;
+  }
+
+  /** Da quanto (ms) quel dispositivo non si fa sentire; infinito se non c'è. */
+  silence(player: number, now: number): number {
+    return now - (this.guests.get(player)?.heardAt ?? -Infinity);
   }
 
   /** Il gatto lo decide il collegamento, non il messaggio: nessuno comanda gli altri. */
@@ -149,6 +156,7 @@ export class HostSync {
           ack: g.ack,
           held: [...held],
           state,
+          away: [...this.away],
           first,
           events: this.events.slice(first - this.firstEvent),
         }),
