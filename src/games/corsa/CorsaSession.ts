@@ -4,6 +4,9 @@ import { Rng } from '../../core/Rng';
 import { GameClock } from '../../game/GameClock';
 import type { AudioStatus, GameSession, SessionDeps, SessionRequest } from '../../game/GameDef';
 import type { Axis, FrameInput } from '../../input/InputSource';
+import type { Pose } from '../../net/Corrections';
+import type { GuestPlay } from '../../net/NetPlay';
+import type { Held } from '../../net/protocol';
 import { CorsaCpu } from './ai/CorsaCpu';
 import { CorsaMatch, NO_DIRECTION, type CorsaEvent, type DropPress } from './core/CorsaMatch';
 import { CorsaHud } from './CorsaHud';
@@ -42,6 +45,7 @@ export class CorsaSession implements GameSession {
           request.settings.keys,
           request.settings.lapCount,
           request.touch === true,
+          request.net,
         )
       : null;
     this.restart(realNow, request.seed);
@@ -67,6 +71,7 @@ export class CorsaSession implements GameSession {
       {
         playerCount: this.deps.slots.length,
         laps: demo ? DEMO_LAPS : this.request.settings.lapCount,
+        predicted: this.request.net?.role === 'guest',
       },
       new Rng(this.seed),
       now,
@@ -80,9 +85,14 @@ export class CorsaSession implements GameSession {
     this.deps.audio.stopMusic();
     this.tempo = 0;
     this.scene.effects = this.request.screenEffects;
-    this.scene.setPlayers(this.request.players.map((c) => !demo && c === 'human'));
+    const net = this.request.net;
+    this.scene.setPlayers(
+      this.request.players.map((c, p) => !demo && (net ? p === net.me : c === 'human')),
+    );
     this.hud?.reset();
-    this.handle(this.match.drainEvents());
+    const events = this.match.drainEvents();
+    // In rete gli eventi li racconta chi ospita, dall'inizio.
+    if (net?.role !== 'guest') this.handle(events);
   }
 
   pause(realNow: number): void {
@@ -94,13 +104,17 @@ export class CorsaSession implements GameSession {
   }
 
   controlsEnabled(player: number, realNow: number): boolean {
-    return this.match.phase !== 'final' && !this.match.stunned(player, this.clock.now(realNow));
+    const guest = this.request.net?.role === 'guest';
+    const now = guest ? this.match.time : this.clock.now(realNow);
+    return this.match.phase !== 'final' && !this.match.stunned(player, now);
   }
 
   frame(realNow: number, input: FrameInput): void {
-    const { pixel } = this.deps;
+    const net = this.request.net;
+    if (net?.role === 'guest') return this.guestFrame(net, realNow, input);
     const now = this.clock.now(realNow);
     const m = this.match;
+    let held: Held[] = [];
 
     if (!this.clock.paused) {
       // Cacchette dei gatti umani (il tasto principale), nel tempo di gioco.
@@ -112,19 +126,59 @@ export class CorsaSession implements GameSession {
         cpuAxes.set(cpu.player, cpu.control(m, m.time));
         drops.push(...cpu.drainDrops());
       }
-      const controls = (p: number): Axis =>
-        cpuAxes.get(p) ??
-        (this.request.players[p] === 'human' ? (input.axes[p] ?? NO_DIRECTION) : NO_DIRECTION);
+      if (net) drops.push(...net.sync.drain(now).filter((i) => i.action === 'dash'));
+      const controls = (p: number): Axis => {
+        const cpu = cpuAxes.get(p);
+        if (cpu) return cpu;
+        if (this.request.players[p] !== 'human') return NO_DIRECTION;
+        if (net && p !== net.me) return net.sync.held(p, realNow);
+        return input.axes[p] ?? NO_DIRECTION;
+      };
+      if (net) held = m.runners.map((_, p) => toHeld(controls(p)));
       m.advanceTo(now, controls, drops);
       this.handle(m.drainEvents());
     }
+    net?.sync.sendState(m, { now: realNow, game: now, paused: this.clock.paused }, held);
+    this.draw(now, m);
+  }
 
+  /** Ospite in rete: movimento previsto, tutto il resto da chi ospita. */
+  private guestFrame(net: GuestPlay, realNow: number, input: FrameInput): void {
+    const m = this.match;
+    net.send(
+      realNow,
+      input.presses.filter((i) => i.action === 'dash'),
+      toHeld(input.axes[net.me] ?? NO_DIRECTION),
+    );
+    const now = net.predict(
+      m,
+      realNow,
+      (t, drops) => m.advanceTo(t, (p) => net.sync.heldAt(p, m.time), drops),
+      () => corsaPoses(m),
+    );
+    m.drainEvents(); // previsti: contano quelli di chi ospita
+    this.show(net.sync.drainEvents() as CorsaEvent[]);
+    const runners = m.runners.map((r, i) => {
+      const { x, y, angle } = net.corrections.apply(`r${i}`, { ...r.pos, angle: r.heading });
+      return { ...r, pos: { x, y }, heading: angle };
+    });
+    this.draw(now, Object.create(m, { runners: { value: runners } }) as CorsaMatch);
+  }
+
+  private draw(now: number, m: CorsaMatch): void {
+    const { pixel } = this.deps;
     this.scene.update(now, m);
     pixel.render(this.scene.scene, this.scene.camera);
     this.hud?.update(now, m, this.scene, pixel.layout);
   }
 
   private handle(events: readonly CorsaEvent[]): void {
+    const net = this.request.net;
+    if (net?.role === 'host') net.sync.addEvents(events);
+    this.show(events);
+  }
+
+  private show(events: readonly CorsaEvent[]): void {
     for (const e of events) {
       this.scene.onEvent(e, this.match);
       this.hud?.onEvent(e, this.match);
@@ -194,3 +248,9 @@ export class CorsaSession implements GameSession {
     this.hud?.dispose();
   }
 }
+
+const toHeld = (a: Axis): Held => ({ x: a.x, y: a.y, strip: null });
+
+/** Quel che si muove, per le correzioni morbide. */
+const corsaPoses = (m: CorsaMatch) =>
+  new Map<string, Pose>(m.runners.map((r, i) => [`r${i}`, { ...r.pos, angle: r.heading }]));

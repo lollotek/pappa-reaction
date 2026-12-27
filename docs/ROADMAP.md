@@ -335,5 +335,9 @@ Fino a 4 dispositivi nella stessa rete, un giocatore per dispositivo; gli slot v
   - in Pappa la reazione si misura da quando il coperchio si apre sullo schermo di ognuno
   - la pausa di chi ospita ferma tutti, quella di un ospite apre solo il suo menu; rivincita e ritorno alla stanza li decide chi ospita
   - per ora il gatto di chi esce resta fermo fino a fine partita
-- [ ] **Fase 4** — Scaccia la palla e Corsa pazza in rete: previsione e correzioni morbide.
+- [x] **Fase 4** — Scaccia la palla e Corsa pazza in rete (provate tra tre browser sullo stesso PC: da provare su dispositivi veri):
+  - ogni dispositivo prevede solo il movimento (`predicted` nella configurazione della partita): gol, palle nuove, giri, cacchette pestate e fine li decide chi ospita
+  - quando la previsione sbaglia, lo scarto si riassorbe nel disegno in circa un decimo di secondo (`src/net/Corrections.ts`)
+  - in Scaccia ognuno vede il suo gatto in basso: il campo si gira solo nel disegno (`src/games/scaccia/view.ts`)
+  - in rete si guida coi tasti di un gatto qualsiasi, anche per le direzioni
 - [ ] **Fase 5** — la CPU subentra a chi esce e gli restituisce il gatto se rientra; aggancio con QR senza internet.

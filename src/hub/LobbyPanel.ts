@@ -7,7 +7,7 @@ import { findNetworkRoom } from '../net/discover';
 import { normalizeCode } from '../net/lan';
 import { LanNetwork } from '../net/LanNetwork';
 import { PROTOCOL_VERSION } from '../net/protocol';
-import { NET_GAMES, type NetSetup } from '../net/setup';
+import type { NetSetup } from '../net/setup';
 import type { MenuKey } from '../ui/MenuModel';
 import { onTap } from '../ui/tap';
 
@@ -279,11 +279,15 @@ export class LobbyPanel {
 
   /** Con le opzioni salvate su questo dispositivo, lette ora: valgono per tutti. */
   private startMatch(): void {
-    const { difficulty, roundCount, trickyReferee } = loadSettings(
-      this.opts.store,
-      this.opts.slots,
-    );
-    this.lobby.start({ difficulty, roundCount, trickyReferee });
+    const s = loadSettings(this.opts.store, this.opts.slots);
+    this.lobby.start({
+      difficulty: s.difficulty,
+      roundCount: s.roundCount,
+      trickyReferee: s.trickyReferee,
+      targetScore: s.targetScore,
+      timeLimit: s.timeLimit,
+      lapCount: s.lapCount,
+    });
   }
 
   private openMatch(setup: NetSetup): void {
@@ -432,11 +436,7 @@ export class LobbyPanel {
     left.append(code, pick);
     if (hosting) {
       const start = button('start', 'lobby-main', 'Inizia');
-      const why = !NET_GAMES.includes(room.game)
-        ? 'Questo gioco arriva presto in Wi-Fi.'
-        : room.seats.filter(Boolean).length < 2
-          ? 'Aspetta almeno un altro giocatore.'
-          : '';
+      const why = room.seats.filter(Boolean).length < 2 ? 'Aspetta almeno un altro giocatore.' : '';
       start.disabled = why !== '';
       left.append(start, make('p', 'lobby-empty', why || 'I gatti liberi li giocano le CPU.'));
     } else {

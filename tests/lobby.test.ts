@@ -193,7 +193,14 @@ describe('stanza in Wi-Fi', () => {
     net.flush();
     a.accept('b');
     net.flush();
-    const options = { difficulty: 'normale', roundCount: 3, trickyReferee: false } as const;
+    const options = {
+      difficulty: 'normale',
+      roundCount: 3,
+      trickyReferee: false,
+      targetScore: 5,
+      timeLimit: false,
+      lapCount: 3,
+    } as const;
     b.start(options);
     net.flush();
     expect(a.match).toBeNull();

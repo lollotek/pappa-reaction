@@ -70,6 +70,11 @@ export type CorsaEvent =
 export interface CorsaConfig {
   playerCount: number;
   laps: number;
+  /**
+   * Previsione su un altro dispositivo: si calcola solo il movimento. Partenza,
+   * giri, cacchette pestate e arrivo li decide chi ospita.
+   */
+  predicted?: boolean;
   tuning?: CorsaTuning;
 }
 
@@ -241,6 +246,7 @@ export class CorsaMatch {
 
   private step(now: number, controls: (player: number) => Axis): void {
     this.time = now;
+    if (this.config.predicted && this.phase === 'intro') return;
     if (this.phase === 'intro') {
       if (now - this.phaseStart >= this.t.race.intro * 1000) {
         this.phase = 'play';
@@ -366,6 +372,7 @@ export class CorsaMatch {
     r.lastS = p.s;
     r.dist += delta;
     r.off = p.off;
+    if (this.config.predicted) return;
 
     const done = Math.floor(r.dist / L);
     // Contro la corrente non si guadagna nulla: i giri contano solo in avanti.
@@ -406,7 +413,7 @@ export class CorsaMatch {
 
   /** Chi pesta la cacchetta di un altro si ferma e fa la faccia schifata. */
   private hitTraps(now: number): void {
-    if (this.phase !== 'play') return;
+    if (this.phase !== 'play' || this.config.predicted) return;
     const reach = this.t.runner.radius + this.t.trap.radius;
     this.runners.forEach((r, i) => {
       if (r.finishedAt !== null || now < r.stunUntil || now < r.graceUntil) return;

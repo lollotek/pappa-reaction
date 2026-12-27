@@ -4,6 +4,8 @@ import { Rng } from '../../core/Rng';
 import { GameClock } from '../../game/GameClock';
 import type { AudioStatus, GameSession, SessionDeps, SessionRequest } from '../../game/GameDef';
 import type { FrameInput } from '../../input/InputSource';
+import type { GuestPlay } from '../../net/NetPlay';
+import type { Held } from '../../net/protocol';
 import { ScacciaCpu } from './ai/ScacciaCpu';
 import {
   IDLE_CONTROL,
@@ -18,6 +20,7 @@ import {
 import type { ScacciaScene } from './render/ScacciaScene';
 import { ScacciaHud } from './ScacciaHud';
 import { scacciaTuning } from './tuning';
+import { ScacciaView, scacciaPoses } from './view';
 
 /** Musica: andatura normale, ultimi 30 secondi a tempo, spareggio. */
 const TEMPO = 126;
@@ -34,6 +37,8 @@ export class ScacciaSession implements GameSession {
   match!: ScacciaMatch;
   seed = 0;
   readonly sides: Side[];
+  /** In rete il proprio gatto sta in basso su ogni schermo. */
+  private readonly view: ScacciaView;
   private cpus: ScacciaCpu[] = [];
   private readonly hud: ScacciaHud | null;
   private tempo = 0;
@@ -44,15 +49,19 @@ export class ScacciaSession implements GameSession {
     private readonly request: SessionRequest,
     realNow: number,
   ) {
-    this.sides = assignSides(request.players, request.touch === true);
+    const net = request.net;
+    // In rete i lati devono essere gli stessi per tutti, qualunque sia il dispositivo.
+    this.sides = assignSides(request.players, !net && request.touch === true);
+    this.view = new ScacciaView(net ? this.sides[net.me] : 0);
     this.hud = request.showHud
       ? new ScacciaHud(
           deps.container,
           deps.slots,
-          this.sides,
+          this.sides.map((s) => this.view.side(s)),
           request.players.map((c) => (c === 'cpu' ? `CPU ${request.difficulty}` : null)),
           request.settings.keys,
           request.touch === true,
+          net,
         )
       : null;
     this.restart(realNow, request.seed);
@@ -81,6 +90,7 @@ export class ScacciaSession implements GameSession {
         sides: this.sides,
         target: demo ? 5 : s.targetScore,
         timeLimitMs: !demo && s.timeLimit ? scacciaTuning.match.timeLimit * 1000 : null,
+        predicted: this.request.net?.role === 'guest',
       },
       new Rng(this.seed),
       now,
@@ -92,12 +102,15 @@ export class ScacciaSession implements GameSession {
     this.deps.audio.stopMusic();
     this.tempo = 0;
     this.scene.effects = this.request.screenEffects;
+    const net = this.request.net;
     this.scene.setSides(
-      this.sides,
-      this.request.players.map((c) => !demo && c === 'human'),
+      this.sides.map((s) => this.view.side(s)),
+      this.request.players.map((c, p) => !demo && (net ? p === net.me : c === 'human')),
     );
     this.hud?.reset();
-    this.handle(this.match.drainEvents());
+    const events = this.match.drainEvents();
+    // In rete gli eventi li racconta chi ospita, dall'inizio.
+    if (net?.role !== 'guest') this.handle(events);
   }
 
   pause(realNow: number): void {
@@ -113,9 +126,11 @@ export class ScacciaSession implements GameSession {
   }
 
   frame(realNow: number, input: FrameInput): void {
-    const { pixel } = this.deps;
+    const net = this.request.net;
+    if (net?.role === 'guest') return this.guestFrame(net, realNow, input);
     const now = this.clock.now(realNow);
     const m = this.match;
+    let held: Held[] = [];
 
     if (!this.clock.paused) {
       // Smash dei gatti umani (lo scatto dei tasti), nel tempo di gioco.
@@ -127,16 +142,58 @@ export class ScacciaSession implements GameSession {
         cpuControls.set(cpu.player, cpu.control(m.time, m));
         smashes.push(...cpu.drainSmashes());
       }
+      if (net) smashes.push(...net.sync.drain(now).filter((i) => i.action === 'dash'));
       const controls = (p: number): PaddleControl =>
-        cpuControls.get(p) ?? this.humanControl(p, input);
+        cpuControls.get(p) ??
+        (net && p !== net.me
+          ? this.fromHeld(net.sync.held(p, realNow))
+          : this.humanControl(p, input));
+      if (net) held = m.paddles.map((_, p) => this.toHeld(controls(p)));
       m.advanceTo(now, controls, smashes);
       this.handle(m.drainEvents());
       this.updateTempo(now);
     }
 
+    net?.sync.sendState(m, { now: realNow, game: now, paused: this.clock.paused }, held);
+    this.draw(now, this.view.match(m, null));
+  }
+
+  /** Ospite in rete: movimento previsto, tutto il resto da chi ospita. */
+  private guestFrame(net: GuestPlay, realNow: number, input: FrameInput): void {
+    const m = this.match;
+    net.send(
+      realNow,
+      input.presses.filter((i) => i.action === 'dash'),
+      this.toHeld(this.humanControl(net.me, input)),
+    );
+    const now = net.predict(
+      m,
+      realNow,
+      (t, smashes) => m.advanceTo(t, (p) => this.fromHeld(net.sync.heldAt(p, m.time)), smashes),
+      () => scacciaPoses(m),
+    );
+    m.drainEvents(); // previsti: contano quelli di chi ospita
+    this.show(net.sync.drainEvents() as ScacciaEvent[]);
+    this.updateTempo(now);
+    this.draw(now, this.view.match(m, net.corrections));
+  }
+
+  private draw(now: number, m: ScacciaMatch): void {
+    const { pixel } = this.deps;
     this.scene.update(now, m);
     pixel.render(this.scene.scene, this.scene.camera);
     this.hud?.update(now, m, this.scene, pixel.layout);
+  }
+
+  /** Comandi da spedire: il punto voluto viaggia come posizione sulla striscia (0..1). */
+  private toHeld(c: PaddleControl): Held {
+    const range = paddleRange(this.match.t);
+    return { x: c.axis, y: 0, strip: c.target === null ? null : (c.target / range + 1) / 2 };
+  }
+
+  private fromHeld(h: Held): PaddleControl {
+    const range = paddleRange(this.match.t);
+    return { axis: h.x, target: h.strip === null ? null : (h.strip * 2 - 1) * range };
   }
 
   /**
@@ -145,22 +202,32 @@ export class ScacciaSession implements GameSession {
    * levetta in verticale). La striscia touch dà direttamente la posizione.
    */
   private humanControl(p: number, input: FrameInput): PaddleControl {
-    const side = this.sides[p];
+    const side = this.view.side(this.sides[p]);
+    // Il verso a schermo e quello nella partita possono essere opposti.
+    const sign = this.view.sign(this.sides[p]);
     const strip = input.strips[p];
     if (strip !== null && strip !== undefined) {
       const range = paddleRange(this.match.t);
-      return { axis: 0, target: (strip * 2 - 1) * range };
+      return { axis: 0, target: (strip * 2 - 1) * range * sign };
     }
     const a = input.axes[p];
     if (!a) return IDLE_CONTROL;
     const vertical = side === 1 || side === 3;
     const axis = vertical ? Math.max(-1, Math.min(1, a.y + a.x)) : a.x;
-    return { axis, target: null };
+    return { axis: axis * sign, target: null };
   }
 
   private handle(events: readonly ScacciaEvent[]): void {
+    const net = this.request.net;
+    if (net?.role === 'host') net.sync.addEvents(events);
+    this.show(events);
+  }
+
+  private show(events: readonly ScacciaEvent[]): void {
+    if (events.length === 0) return;
+    const seen = this.view.match(this.match, null);
     for (const e of events) {
-      this.scene.onEvent(e, this.match);
+      this.scene.onEvent(this.view.event(e), seen);
       this.hud?.onEvent(e, this.match);
       this.sound(e);
     }

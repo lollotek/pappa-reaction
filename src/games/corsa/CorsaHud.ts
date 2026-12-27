@@ -3,8 +3,11 @@ import type { PlayerSlot } from '../../config/controls';
 import { keyLabel } from '../../config/keyLabel';
 import type { KeyPair } from '../../config/settings';
 import type { AudioStatus } from '../../game/GameDef';
+import type { NetInfo } from '../../net/NetPlay';
 import type { PixelLayout } from '../../render/pixelLayout';
 import { renderAudioButton } from '../../ui/audioButton';
+import { finalActionsHtml } from '../../ui/finalActions';
+import { showPlayerName } from '../../ui/playerName';
 import type { CorsaEvent, CorsaMatch } from './core/CorsaMatch';
 import type { CorsaScene } from './render/CorsaScene';
 import { corsaTuning } from './tuning';
@@ -58,6 +61,7 @@ export class CorsaHud {
     keys: readonly KeyPair[],
     private readonly laps: number,
     touch = false,
+    private readonly net?: NetInfo,
   ) {
     this.root = document.createElement('div');
     this.root.className = 'hud';
@@ -66,6 +70,7 @@ export class CorsaHud {
     const humans = slots.flatMap((_, i) => (cpuLabels[i] ? [] : [i]));
     this.introTags = slots.map((slot, i) => {
       if (cpuLabels[i]) return null;
+      if (net) return i === net.me ? `TU · ${slot.name}` : (net.names[i] ?? slot.name);
       if (touch && humans.length >= 2) return `${slot.name} · ${humans[0] === i ? 'SX' : 'DX'}`;
       return humans.length === 1 ? `TU · ${slot.name}` : `P${i + 1} · ${slot.name}`;
     });
@@ -73,7 +78,8 @@ export class CorsaHud {
     let humanCorner = 0;
     slots.forEach((slot, i) => {
       const isCpu = Boolean(cpuLabels[i]);
-      if (isCpu) {
+      // In rete col touch lo spazio in basso serve ai comandi: solo il proprio pannello.
+      if (isCpu || (net && touch && i !== net.me)) {
         this.panels.push(null);
         this.places.push(null);
         this.dots.push(null);
@@ -93,6 +99,7 @@ export class CorsaHud {
           <span class="hud-score">–</span>
           <span class="hud-key corsa-traps"></span>
           <span class="hud-key"><span class="kbd-only">${arrows} cacca <kbd>${keyLabel(k.dash)}</kbd></span></span>`;
+        if (net && i !== net.me) showPlayerName(panel.querySelector('.kbd-only')!, net.names[i]);
         this.root.appendChild(panel);
         this.panels.push(panel);
         this.places.push(panel.querySelector('.hud-score')!);
@@ -244,10 +251,7 @@ export class CorsaHud {
     this.finalPanel.innerHTML = `
       <h2>${this.slots[standings[0]].name} vince la corsa!</h2>
       <ol>${rows}</ol>
-      <div class="hud-final-actions">
-        <button type="button" data-final="rematch">Rivincita <kbd class="kbd-only">INVIO</kbd></button>
-        <button type="button" data-final="menu">Menu <kbd class="kbd-only">ESC</kbd></button>
-      </div>`;
+      ${finalActionsHtml(this.net?.role)}`;
     this.finalPanel.hidden = false;
   }
 

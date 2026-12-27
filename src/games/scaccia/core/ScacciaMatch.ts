@@ -148,6 +148,11 @@ export interface ScacciaConfig {
   target: number;
   /** Durata della partita a tempo (ms), null = senza limite. */
   timeLimitMs: number | null;
+  /**
+   * Previsione su un altro dispositivo: si calcola solo il movimento. Partenza,
+   * palle nuove, gol e fine li decide chi ospita.
+   */
+  predicted?: boolean;
   tuning?: ScacciaTuning;
 }
 
@@ -318,6 +323,8 @@ export class ScacciaMatch {
   private step(now: number, controls: (player: number) => PaddleControl): void {
     this.time = now;
     const dt = STEP_S;
+    const predicted = this.config.predicted === true;
+    if (predicted && this.phase === 'intro') return;
     if (this.phase === 'intro') {
       if (now - this.phaseStart >= this.t.match.intro * 1000) this.startPlay(now);
       else return;
@@ -325,7 +332,7 @@ export class ScacciaMatch {
     if (this.phase !== 'play') return;
 
     this.paddles.forEach((p, i) => this.movePaddle(p, controls(i), dt));
-    this.spawnIfNeeded(now);
+    if (!predicted) this.spawnIfNeeded(now);
 
     for (const b of [...this.balls]) {
       if (now < b.launchAt) continue;
@@ -341,9 +348,11 @@ export class ScacciaMatch {
         this.events.push({ type: 'wall', ball: b.id, x: b.pos.x, y: b.pos.y, t: now });
       }
       this.collidePaddles(b, now);
-      this.checkGoal(b, now);
+      if (!predicted) this.checkGoal(b, now);
       if (this.phase !== 'play') return;
     }
+
+    if (predicted) return;
 
     // Partita a tempo: allo scadere vince chi è in testa (se è uno solo).
     const left = this.timeLeft(now);

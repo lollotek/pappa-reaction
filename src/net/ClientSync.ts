@@ -78,6 +78,11 @@ export class ClientSync {
     return this.latest !== null && this.clock.count > 0;
   }
 
+  /** Numero dell'ultimo stato ricevuto: cambia quando ne arriva uno nuovo. */
+  get stateSeq(): number {
+    return this.latest?.seq ?? 0;
+  }
+
   get paused(): boolean {
     return this.latest?.paused ?? false;
   }

@@ -3,8 +3,11 @@ import type { PlayerSlot } from '../../config/controls';
 import { keyLabel } from '../../config/keyLabel';
 import type { KeyPair } from '../../config/settings';
 import type { AudioStatus } from '../../game/GameDef';
+import type { NetInfo } from '../../net/NetPlay';
 import type { PixelLayout } from '../../render/pixelLayout';
 import { renderAudioButton } from '../../ui/audioButton';
+import { finalActionsHtml } from '../../ui/finalActions';
+import { showPlayerName } from '../../ui/playerName';
 import type { ScacciaEvent, ScacciaMatch, Side } from './core/ScacciaMatch';
 import type { ScacciaScene } from './render/ScacciaScene';
 
@@ -48,6 +51,7 @@ export class ScacciaHud {
     cpuLabels: readonly (string | null)[],
     keys: readonly KeyPair[],
     touch = false,
+    private readonly net?: NetInfo,
   ) {
     this.sides = sides;
     this.root = document.createElement('div');
@@ -57,6 +61,7 @@ export class ScacciaHud {
     const humans = slots.flatMap((_, i) => (cpuLabels[i] ? [] : [i]));
     this.introTags = slots.map((slot, i) => {
       if (cpuLabels[i]) return null;
+      if (net) return i === net.me ? `TU · ${slot.name}` : (net.names[i] ?? slot.name);
       if (humans.length === 1) return `TU · ${slot.name}`;
       return touch
         ? `${slot.name} · ${humans[0] === i ? 'SX' : 'DX'}`
@@ -84,6 +89,8 @@ export class ScacciaHud {
                ${r}<kbd>${keyLabel(k.right) || '–'}</kbd>
                smash <kbd>${keyLabel(k.dash)}</kbd></span>`
         }</span>`;
+      if (net && !isCpu && i !== net.me)
+        showPlayerName(panel.querySelector('.hud-key')!, net.names[i]);
       this.root.appendChild(panel);
       this.panels.push(panel);
       this.scores.push(panel.querySelector('.hud-score')!);
@@ -224,10 +231,7 @@ export class ScacciaHud {
     this.finalPanel.innerHTML = `
       <h2>${this.slots[standings[0]].name} vince la partita!</h2>
       <ol>${rows}</ol>
-      <div class="hud-final-actions">
-        <button type="button" data-final="rematch">Rivincita <kbd class="kbd-only">INVIO</kbd></button>
-        <button type="button" data-final="menu">Menu <kbd class="kbd-only">ESC</kbd></button>
-      </div>`;
+      ${finalActionsHtml(this.net?.role)}`;
     this.finalPanel.hidden = false;
   }
 

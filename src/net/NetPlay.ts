@@ -1,6 +1,7 @@
 import type { TimedInput } from '../core/MatchMachine';
 import type { NetBridge } from './bridge';
 import { ClientSync } from './ClientSync';
+import { Corrections, type Pose } from './Corrections';
 import { HostSync } from './HostSync';
 import { NO_HELD, type Held } from './protocol';
 
@@ -50,6 +51,11 @@ export class GuestPlay implements NetInfo {
   readonly sync: ClientSync;
   /** Eventi propri già mostrati, previsti o confermati. */
   private readonly shown = new Set<string>();
+  /** Scarti tra previsione e stato vero, da riassorbire nel disegno. */
+  readonly corrections = new Corrections();
+  /** Stato su cui poggia la previsione in corso, e ultima pressione già applicata. */
+  private basedOn = 0;
+  private applied = 0;
 
   constructor(bridge: NetBridge) {
     this.me = bridge.me;
@@ -88,6 +94,42 @@ export class GuestPlay implements NetInfo {
       }
     }
     this.sync.send(realNow, held);
+  }
+
+  /**
+   * Previsione del movimento: porta `match` ad adesso. Finché non arriva uno
+   * stato nuovo la previsione prosegue; quando arriva si riparte da lì e lo
+   * scarto finisce in `corrections`. Restituisce il tempo di gioco.
+   */
+  predict(
+    match: object,
+    realNow: number,
+    /** Fa avanzare la partita, coi comandi di `sync.heldAt` e le proprie pressioni. */
+    advance: (now: number, presses: { player: number; t: number }[]) => void,
+    poses: () => Map<string, Pose>,
+  ): number {
+    const now = this.sync.gameNow(realNow);
+    // Le pressioni valgono da quando arrivano a chi ospita, come i comandi tenuti.
+    const lag = this.sync.clock.rtt / 2;
+    const run = () => {
+      const due = this.sync.unconfirmed.filter((p) => p.id > this.applied && p.t + lag <= now);
+      if (due.length) this.applied = due[due.length - 1].id;
+      advance(
+        now,
+        due.map((p) => ({ player: this.me, t: p.t + lag })),
+      );
+    };
+    if (this.basedOn > 0) run();
+    if (this.basedOn !== this.sync.stateSeq) {
+      const before = this.basedOn > 0 ? poses() : null;
+      this.sync.restore(match);
+      this.basedOn = this.sync.stateSeq;
+      this.applied = 0;
+      run();
+      if (before) this.corrections.rebase(before, poses());
+    }
+    this.corrections.fade(realNow);
+    return now;
   }
 
   /**

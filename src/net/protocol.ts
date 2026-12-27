@@ -7,7 +7,7 @@ import { decode, encode, type Snapshot } from './snapshot';
  */
 
 /** Da alzare quando cambiano i messaggi: versioni diverse non giocano insieme. */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 /**
  * Un collegamento con un altro dispositivo.

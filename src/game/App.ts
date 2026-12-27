@@ -268,7 +268,7 @@ export class App<S extends GameSession = GameSession> {
     const fromPads = Gamepads.toInputs(pad, humans);
     const clamp = (v: number) => Math.max(-1, Math.min(1, v));
     const axes = this.deps.slots.map((_, p): Axis => {
-      const k = this.deps.keyboard.axis(p);
+      const k = net ? this.anyKeys() : this.deps.keyboard.axis(p);
       const padIndex = humans.indexOf(p);
       const g = padIndex >= 0 ? this.gamepads.axis(padIndex) : { x: 0, y: 0 };
       const t = this.touchButtons.stickAxis(p) ?? { x: 0, y: 0 };
@@ -279,6 +279,12 @@ export class App<S extends GameSession = GameSession> {
       axes,
       strips: this.deps.slots.map((_, p) => this.touchButtons.stripValue(p)),
     };
+  }
+
+  /** Direzione tenuta coi tasti di un gatto qualsiasi. */
+  private anyKeys(): Axis {
+    const all = this.deps.slots.map((_, p) => this.deps.keyboard.axis(p));
+    return { x: all.reduce((s, a) => s + a.x, 0), y: all.reduce((s, a) => s + a.y, 0) };
   }
 
   /** Gatti comandati da questo dispositivo. */
@@ -403,11 +409,11 @@ export class App<S extends GameSession = GameSession> {
     this.session = null;
     this.deps.audio.resume();
     this.net = role === 'host' ? new HostPlay(bridge) : new GuestPlay(bridge);
-    const { difficulty, roundCount, trickyReferee } = setup.options;
+    const { difficulty, ...rules } = setup.options;
     this.startMatch({
       players: setup.players,
       difficulty,
-      settings: { ...this.settings, roundCount, trickyReferee },
+      settings: { ...this.settings, ...rules },
       seed: setup.seed,
       net: this.net,
     });
