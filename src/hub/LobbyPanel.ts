@@ -1,11 +1,13 @@
 import type { PlayerSlot } from '../config/controls';
-import type { KeyValueStore } from '../config/settings';
+import { loadSettings, type KeyValueStore } from '../config/settings';
 import { GAMES, type GameId } from '../games/registry';
 import { CODE_LENGTH, Lobby, cleanName, type Notice } from '../net/Lobby';
+import type { BridgeEvents, NetBridge } from '../net/bridge';
 import { findNetworkRoom } from '../net/discover';
 import { normalizeCode } from '../net/lan';
 import { LanNetwork } from '../net/LanNetwork';
 import { PROTOCOL_VERSION } from '../net/protocol';
+import { NET_GAMES, type NetSetup } from '../net/setup';
 import type { MenuKey } from '../ui/MenuModel';
 import { onTap } from '../ui/tap';
 
@@ -35,6 +37,8 @@ export interface LobbyPanelOptions {
   sound: (kind: 'click' | 'confirm') => void;
   /** Dentro una stanza lo schermo non deve spegnersi. */
   keepAwake: (on: boolean) => void;
+  /** Partita da aprire (o `null`: chiuderla e tornare alla stanza). */
+  onMatch: (bridge: NetBridge | null) => void;
 }
 
 type NetState = 'starting' | 'ready' | 'codeOnly' | 'unsupported';
@@ -54,6 +58,9 @@ export class LobbyPanel {
   private searchTimer = 0;
   private confirmUntil = 0;
   private codeRoom: string | null = null;
+  /** Partita aperta sopra l'hub e chi l'ascolta. */
+  private match: NetSetup | null = null;
+  private game: BridgeEvents | null = null;
   private closed = false;
 
   constructor(
@@ -88,9 +95,15 @@ export class LobbyPanel {
     this.net = supported
       ? new LanNetwork({
           deviceJoined: (id) => this.lobby.deviceJoined(id),
-          deviceGone: (id) => this.lobby.deviceGone(id),
+          deviceGone: (id) => {
+            const player = this.lobby.matchIds.indexOf(id);
+            if (this.match && player >= 0) this.game?.gone(player);
+            this.lobby.deviceGone(id);
+          },
           message: (id, channel, text) => {
-            if (channel === 'safe') this.lobby.receive(id, text);
+            if (channel === 'safe') return this.lobby.receive(id, text);
+            const player = this.lobby.matchIds.indexOf(id);
+            if (this.match && player >= 0) this.game?.message(player, text);
           },
         })
       : null;
@@ -123,6 +136,12 @@ export class LobbyPanel {
     this.el.remove();
     // Il tempo di far partire "la stanza è chiusa" prima di staccarsi.
     this.net?.close(300);
+  }
+
+  /** La partita è stata chiusa dall'hub (es. Indietro del browser). */
+  quitMatch(): void {
+    if (this.lobby.mode === 'host') this.lobby.endMatch();
+    else this.lobby.leave();
   }
 
   /** Indietro: `true` se si resta nel pannello. */
@@ -251,8 +270,44 @@ export class LobbyPanel {
       case 'game': {
         const i = GAMES.findIndex((g) => g.id === l.room?.game);
         l.setGame(GAMES[(i + Number(arg) + GAMES.length) % GAMES.length].id);
+        return;
       }
+      case 'start':
+        this.startMatch();
     }
+  }
+
+  /** Con le opzioni salvate su questo dispositivo, lette ora: valgono per tutti. */
+  private startMatch(): void {
+    const { difficulty, roundCount, trickyReferee } = loadSettings(
+      this.opts.store,
+      this.opts.slots,
+    );
+    this.lobby.start({ difficulty, roundCount, trickyReferee });
+  }
+
+  private openMatch(setup: NetSetup): void {
+    const lobby = this.lobby;
+    const ids = lobby.matchIds;
+    const me = lobby.seat;
+    this.game = null;
+    this.opts.onMatch({
+      role: lobby.mode === 'host' ? 'host' : 'guest',
+      me,
+      get setup() {
+        return lobby.match ?? setup;
+      },
+      get others() {
+        return lobby.matchIds.flatMap((id, p) => (id && p !== me ? [p] : []));
+      },
+      send: (player, channel, text) => {
+        const id = (lobby.match ? lobby.matchIds : ids)[player];
+        if (id) this.net?.send(id, channel, text);
+      },
+      listen: (events) => (this.game = events),
+      rematch: () => this.startMatch(),
+      quit: () => this.quitMatch(),
+    });
   }
 
   private saveName(): string {
@@ -283,6 +338,15 @@ export class LobbyPanel {
     if (l.mode === 'asking' && l.searching !== null)
       this.searchTimer = window.setTimeout(() => l.giveUp(), SEARCH_MS);
     this.opts.keepAwake(l.mode === 'host' || l.mode === 'guest');
+    if (l.match !== this.match) {
+      const before = this.match;
+      this.match = l.match;
+      if (!l.match) {
+        this.game = null;
+        this.opts.onMatch(null);
+      } else if (before && before.game === l.match.game) this.game?.start();
+      else this.openMatch(l.match);
+    }
     this.render();
   }
 
@@ -368,10 +432,19 @@ export class LobbyPanel {
     left.append(code, pick);
     if (hosting) {
       const start = button('start', 'lobby-main', 'Inizia');
-      start.disabled = true;
-      left.append(start);
+      const why = !NET_GAMES.includes(room.game)
+        ? 'Questo gioco arriva presto in Wi-Fi.'
+        : room.seats.filter(Boolean).length < 2
+          ? 'Aspetta almeno un altro giocatore.'
+          : '';
+      start.disabled = why !== '';
+      left.append(start, make('p', 'lobby-empty', why || 'I gatti liberi li giocano le CPU.'));
+    } else {
+      const text = room.playing
+        ? 'Partita in corso: entri alla prossima.'
+        : 'La partita la avvia chi ospita.';
+      left.append(make('p', 'lobby-empty', text));
     }
-    left.append(make('p', 'lobby-empty', 'Le partite in rete arrivano presto.'));
 
     const right = make('section');
     for (const r of l.requests) {

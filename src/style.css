@@ -1870,3 +1870,26 @@ body.natale .hub-play button {
     grid-template-columns: 1fr;
   }
 }
+
+/* Partita in rete: attese e nomi degli altri. */
+.net-note {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 4;
+  padding: 10px 20px;
+  transform: translate(-50%, -50%);
+  color: #fff;
+  background: rgb(26 21 34 / 0.92);
+  border: 2px solid #ffb347;
+  border-radius: 14px;
+  font-size: clamp(18px, 2.6vw, 28px);
+  font-weight: 700;
+  pointer-events: none;
+}
+.net-note[hidden] {
+  display: none;
+}
+.hud-final-wait {
+  align-self: center;
+}

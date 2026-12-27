@@ -4,6 +4,7 @@ import { parseMatchSetup } from '../../config/matchSetup';
 import { loadSettings } from '../../config/settings';
 import { App } from '../../game/App';
 import { Keyboard } from '../../input/Keyboard';
+import { findBridge } from '../../net/bridge';
 import type { PappaBoot } from '../pappa/startPappa';
 import { graffioGame } from './graffioGame';
 import { GraffioScene } from './render/GraffioScene';
@@ -26,6 +27,7 @@ export function startGraffio({ root, pixel, params, store, hubUrl, debug }: Papp
     store,
     settings,
     hubUrl,
+    net: findBridge(params),
   });
 
   // Parametri di sviluppo (?cpu=2,3,4&diff=normale&seed=123): si salta il menu.

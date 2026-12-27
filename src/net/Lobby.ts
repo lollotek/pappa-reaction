@@ -1,5 +1,6 @@
 import { GAMES, type GameId } from '../games/registry';
 import { normalizeCode } from './lan';
+import { readSetup, type NetOptions, type NetSetup } from './setup';
 import { PROTOCOL_VERSION } from './protocol';
 
 /**
@@ -29,6 +30,8 @@ export interface RoomState {
   game: GameId;
   /** Un posto per gatto; `null` = CPU. */
   seats: (Seat | null)[];
+  /** Partita in corso: chi entra adesso gioca dalla prossima. */
+  playing: boolean;
 }
 
 /** Annuncio di una stanza a chi è nella stessa rete (senza il codice). */
@@ -48,6 +51,8 @@ type Message =
   | { k: 'lobby'; room: RoomState }
   | { k: 'no'; why: 'refused' | 'full' | 'version' | 'code' }
   | { k: 'seat'; seat: number }
+  | { k: 'start'; setup: NetSetup }
+  | { k: 'end' }
   /** Da un ospite: esco. Da chi ospita: la stanza chiude o sei stato tolto. */
   | { k: 'bye'; why: 'closed' | 'removed' };
 
@@ -62,6 +67,11 @@ export class Lobby {
   notice: Notice | null = null;
   /** Codice cercato, se si sta entrando col codice. */
   searching: string | null = null;
+  /** Partita che questo dispositivo sta giocando; un oggetto nuovo a ogni rivincita. */
+  match: NetSetup | null = null;
+  /** Dispositivo di ogni gatto nella partita in corso. */
+  matchIds: (string | null)[] = [];
+  private nextMatch: number;
   private readonly ads = new Map<string, RoomAd>();
   private readonly devices = new Set<string>();
   /** Chi ha ricevuto la nostra richiesta: solo lui può farci entrare. */
@@ -73,7 +83,10 @@ export class Lobby {
     private readonly send: (id: string, text: string) => void,
     private readonly onChange: () => void = () => {},
     private readonly random: () => number = Math.random,
-  ) {}
+  ) {
+    // Non da 1: una stanza rifatta dallo stesso dispositivo non deve riusare i numeri.
+    this.nextMatch = 1 + Math.floor(random() * 1e6);
+  }
 
   /** Stanze aperte qui vicino. */
   get nearby(): { id: string; ad: RoomAd }[] {
@@ -127,6 +140,16 @@ export class Lobby {
         this.searching = null;
         this.room = m.room;
         return this.onChange();
+      case 'start':
+        if (this.mode !== 'guest' || this.room?.host !== from || this.seat < 0) return;
+        if (m.setup.players[this.seat] !== 'human') return;
+        this.match = m.setup;
+        this.matchIds = this.room.seats.map((s) => s?.id ?? null);
+        return this.onChange();
+      case 'end':
+        if (this.mode !== 'guest' || this.room?.host !== from) return;
+        this.match = null;
+        return this.onChange();
       case 'no':
         // Col codice si chiede a tutti: "codice sbagliato" vuol dire che non è quella.
         if (this.mode !== 'asking' || m.why === 'code' || !this.asked.has(from)) return;
@@ -178,6 +201,7 @@ export class Lobby {
       code: Array.from({ length: CODE_LENGTH }, letter).join(''),
       game,
       seats: [{ id: this.self, name: this.name }, ...Array<null>(SEATS - 1).fill(null)],
+      playing: false,
     };
     this.publish();
   }
@@ -185,6 +209,37 @@ export class Lobby {
   setGame(game: GameId): void {
     if (this.mode !== 'host' || !this.room) return;
     this.room = { ...this.room, game };
+    this.publish();
+  }
+
+  /** Partita nuova o rivincita, con chi c'è adesso nella stanza. */
+  start(options: NetOptions): void {
+    if (this.mode !== 'host' || !this.room) return;
+    this.room = { ...this.room, playing: true };
+    // Prima la stanza (chi è seduto dove), poi la partita.
+    this.publish();
+    const { seats, game } = this.room;
+    this.match = {
+      match: this.nextMatch++,
+      game,
+      seed: Math.floor(this.random() * 2 ** 32),
+      host: this.seat,
+      players: seats.map((s) => (s ? 'human' : 'cpu')),
+      names: seats.map((s) => s?.name ?? null),
+      options,
+    };
+    this.matchIds = seats.map((s) => s?.id ?? null);
+    for (const s of seats)
+      if (s && s.id !== this.self) this.tell(s.id, { k: 'start', setup: this.match });
+    this.onChange();
+  }
+
+  /** Tutti di nuovo nella stanza. */
+  endMatch(): void {
+    if (this.mode !== 'host' || !this.room || !this.match) return;
+    this.match = null;
+    for (const s of this.room.seats) if (s && s.id !== this.self) this.tell(s.id, { k: 'end' });
+    this.room = { ...this.room, playing: false };
     this.publish();
   }
 
@@ -232,7 +287,7 @@ export class Lobby {
   private move(id: string, to: number): boolean {
     const room = this.room;
     const from = room?.seats.findIndex((s) => s?.id === id) ?? -1;
-    if (!room || from < 0 || room.seats[to] !== null) return false;
+    if (!room || room.playing || from < 0 || room.seats[to] !== null) return false;
     const seats = [...room.seats];
     [seats[from], seats[to]] = [null, seats[from]];
     this.room = { ...room, seats };
@@ -317,6 +372,8 @@ export class Lobby {
   private clear(): void {
     this.mode = 'idle';
     this.room = null;
+    this.match = null;
+    this.matchIds = [];
     this.requests = [];
     this.searching = null;
     this.asked = new Set();
@@ -358,6 +415,7 @@ function readRoom(v: unknown): RoomState | null {
     code: normalizeCode(v.code),
     game: v.game,
     seats: seats as (Seat | null)[],
+    playing: v.playing === true,
   };
 }
 
@@ -401,6 +459,12 @@ function read(text: string): Message | null {
     }
     case 'seat':
       return isSeatIndex(m.seat) ? { k: 'seat', seat: m.seat } : null;
+    case 'start': {
+      const setup = readSetup(m.setup);
+      return setup && { k: 'start', setup };
+    }
+    case 'end':
+      return { k: 'end' };
     case 'bye': {
       const why = BYE.find((w) => w === m.why);
       return why ? { k: 'bye', why } : null;

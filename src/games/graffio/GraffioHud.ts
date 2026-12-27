@@ -4,7 +4,10 @@ import { keyLabel } from '../../config/keyLabel';
 import type { KeyPair } from '../../config/settings';
 import type { AudioStatus } from '../../game/GameDef';
 import type { PixelLayout } from '../../render/pixelLayout';
+import type { NetInfo } from '../../net/NetPlay';
 import { renderAudioButton } from '../../ui/audioButton';
+import { finalActionsHtml } from '../../ui/finalActions';
+import { showPlayerName } from '../../ui/playerName';
 import type { CutResult, GraffioEvent, GraffioMatch } from './core/GraffioMatch';
 import type { GraffioScene } from './render/GraffioScene';
 import { graffioTuning } from './tuning';
@@ -40,6 +43,7 @@ export class GraffioHud {
     cpuLabels: readonly (string | null)[],
     keys: readonly KeyPair[],
     touch = false,
+    private readonly net?: NetInfo,
   ) {
     this.root = document.createElement('div');
     this.root.className = 'hud';
@@ -48,6 +52,7 @@ export class GraffioHud {
     const humans = slots.flatMap((_, i) => (cpuLabels[i] ? [] : [i]));
     this.introTags = slots.map((slot, i) => {
       if (cpuLabels[i]) return null;
+      if (net) return i === net.me ? `TU · ${slot.name}` : (net.names[i] ?? slot.name);
       if (touch && humans.length >= 2) return `${slot.name} · ${humans[0] === i ? 'SX' : 'DX'}`;
       return humans.length === 1 ? `TU · ${slot.name}` : `P${i + 1} · ${slot.name}`;
     });
@@ -67,6 +72,8 @@ export class GraffioHud {
             ? `<span class="hud-cpu">${cpuLabels[i]}</span>`
             : `<span class="kbd-only">zampata <kbd>${keyLabel(keys[i].dash)}</kbd></span>`
         }</span>`;
+      if (net && !isCpu && i !== net.me)
+        showPlayerName(panel.querySelector('.gk-key')!, net.names[i]);
       this.root.appendChild(panel);
       this.panels.push(panel);
       this.scores.push(panel.querySelector('.gk-score')!);
@@ -204,10 +211,7 @@ export class GraffioHud {
     this.finalPanel.innerHTML = `
       <h2>${title}</h2>
       <ol>${rows}</ol>
-      <div class="hud-final-actions">
-        <button type="button" data-final="rematch">Rivincita <kbd class="kbd-only">INVIO</kbd></button>
-        <button type="button" data-final="menu">Menu <kbd class="kbd-only">ESC</kbd></button>
-      </div>`;
+      ${finalActionsHtml(this.net?.role)}`;
     this.finalPanel.hidden = false;
   }
 

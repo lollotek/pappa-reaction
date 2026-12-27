@@ -329,6 +329,11 @@ Fino a 4 dispositivi nella stessa rete, un giocatore per dispositivo; gli slot v
   - `Lobby.ts`: stanza, richieste, codice, scelta del gatto (test in `tests/lobby.test.ts`); chi arriva dall'elenco va accettato, chi ha il codice entra subito;
   - `LanNetwork.ts`: collegamento WebRTC vero, un solo contatto per dispositivo anche se arriva da due relay; chi tace per 8 secondi si considera uscito;
   - `src/hub/LobbyPanel.ts`: schermate, con tocco, mouse, tastiera e controller.
-- [ ] **Fase 3** — Graffio Killer e Pappa Reaction in rete (in Pappa l'apertura del coperchio si misura sullo schermo di ognuno).
+- [x] **Fase 3** — Graffio Killer e Pappa Reaction in rete (provate tra tre browser sullo stesso PC: da provare su dispositivi veri):
+  - "Inizia" apre la stessa partita su tutti (`src/net/setup.ts`), con le opzioni salvate da chi ospita; il gioco sta nell'iframe e usa i collegamenti dell'hub (`src/net/bridge.ts`)
+  - chi ospita calcola la partita, gli altri la prevedono fino ad adesso (`src/net/NetPlay.ts`); suoni e animazioni viaggiano con lo stato, ripetuti finché non sono confermati
+  - in Pappa la reazione si misura da quando il coperchio si apre sullo schermo di ognuno
+  - la pausa di chi ospita ferma tutti, quella di un ospite apre solo il suo menu; rivincita e ritorno alla stanza li decide chi ospita
+  - per ora il gatto di chi esce resta fermo fino a fine partita
 - [ ] **Fase 4** — Scaccia la palla e Corsa pazza in rete: previsione e correzioni morbide.
-- [ ] **Fase 5** — la CPU subentra a chi esce e gli restituisce il gatto se rientra; pausa e rivincita comuni; aggancio con QR senza internet.
+- [ ] **Fase 5** — la CPU subentra a chi esce e gli restituisce il gatto se rientra; aggancio con QR senza internet.

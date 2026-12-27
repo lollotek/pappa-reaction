@@ -35,6 +35,8 @@ export class ClientSync {
   private pending: NetPress[] = [];
   private nextPress = 1;
   private events: unknown[] = [];
+  /** Numero dell'ultimo evento ricevuto. */
+  private lastEvent = 0;
   private history: { t: number; held: Held }[] = [];
   private lastGame = -Infinity;
   private sentAt = -Infinity;
@@ -53,6 +55,7 @@ export class ClientSync {
     this.pending = [];
     this.nextPress = 1;
     this.events = [];
+    this.lastEvent = 0;
     this.history = [];
     this.lastGame = -Infinity;
     this.sentAt = -Infinity;
@@ -63,13 +66,11 @@ export class ClientSync {
     if (!m) return;
     if (m.k === 'pong') return this.clock.add(m.at, m.host, now);
     if (m.match !== this.match) return;
-    if (m.k === 'ev') {
-      this.events.push(...m.events);
-      return;
-    }
     if (this.latest && m.seq <= this.latest.seq) return;
     this.latest = m;
     this.pending = this.pending.filter((p) => p.id > m.ack);
+    this.events.push(...m.events.slice(Math.max(0, this.lastEvent + 1 - m.first)));
+    this.lastEvent = Math.max(this.lastEvent, m.first + m.events.length - 1);
   }
 
   /** Pronti a disegnare: c'è uno stato e l'orologio è allineato. */
@@ -101,9 +102,16 @@ export class ClientSync {
     return this.gameNow(now) - Math.max(0, now - real);
   }
 
-  /** Pressione del giocatore, all'istante di gioco `t`. */
-  press(action: PlayerAction, t: number): void {
-    this.pending.push({ id: this.nextPress++, action, t });
+  /** Pressioni che lo stato ricevuto non comprende ancora. */
+  get unconfirmed(): readonly NetPress[] {
+    return this.pending;
+  }
+
+  /** Pressione del giocatore, all'istante di gioco `t` (`shown`: vedi `TimedInput`). */
+  press(action: PlayerAction, t: number, shown?: number | null): void {
+    const press: NetPress = { id: this.nextPress++, action, t };
+    if (shown !== undefined) press.shown = shown;
+    this.pending.push(press);
     if (this.pending.length > MAX_PENDING) this.pending.shift();
   }
 
@@ -122,7 +130,14 @@ export class ClientSync {
     this.sentAt = now;
     this.link.send(
       'fast',
-      pack({ k: 'in', match: this.match, seq: ++this.seq, held, presses: this.pending }),
+      pack({
+        k: 'in',
+        match: this.match,
+        seq: ++this.seq,
+        held,
+        presses: this.pending,
+        seen: this.lastEvent,
+      }),
     );
   }
 

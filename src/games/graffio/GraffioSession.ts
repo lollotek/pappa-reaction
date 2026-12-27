@@ -3,6 +3,7 @@ import { Rng } from '../../core/Rng';
 import { GameClock } from '../../game/GameClock';
 import type { AudioStatus, GameSession, SessionDeps, SessionRequest } from '../../game/GameDef';
 import type { FrameInput } from '../../input/InputSource';
+import type { GuestPlay } from '../../net/NetPlay';
 import { GraffioCpu } from './ai/GraffioCpu';
 import { GraffioMatch, type GraffioEvent, type GraffioPress } from './core/GraffioMatch';
 import { GraffioHud } from './GraffioHud';
@@ -33,6 +34,7 @@ export class GraffioSession implements GameSession {
           request.players.map((c) => (c === 'cpu' ? `CPU ${request.difficulty}` : null)),
           request.settings.keys,
           request.touch === true,
+          request.net,
         )
       : null;
     this.restart(realNow, request.seed);
@@ -68,9 +70,14 @@ export class GraffioSession implements GameSession {
     );
     this.deps.audio.stopMusic();
     this.scene.effects = this.request.screenEffects;
-    this.scene.setHumans(this.request.players.map((c) => !demo && c === 'human'));
+    const net = this.request.net;
+    this.scene.setHumans(
+      this.request.players.map((c, p) => !demo && (net ? p === net.me : c === 'human')),
+    );
     this.hud?.reset();
-    this.handle(this.match.drainEvents());
+    const events = this.match.drainEvents();
+    // In rete gli eventi li racconta chi ospita, dall'inizio.
+    if (net?.role !== 'guest') this.handle(events);
   }
 
   pause(realNow: number): void {
@@ -88,7 +95,8 @@ export class GraffioSession implements GameSession {
   }
 
   frame(realNow: number, input: FrameInput): void {
-    const { pixel } = this.deps;
+    const net = this.request.net;
+    if (net?.role === 'guest') return this.guestFrame(net, realNow, input);
     const now = this.clock.now(realNow);
     const m = this.match;
 
@@ -98,16 +106,50 @@ export class GraffioSession implements GameSession {
         .filter((i) => i.action === 'dash' && this.request.players[i.player] === 'human')
         .map((i) => ({ player: i.player, t: Math.min(now, this.clock.toGame(i.t)) }));
       for (const cpu of this.cpus) presses.push(...cpu.drain(m, now));
+      if (net) presses.push(...net.sync.drain(now).filter((i) => i.action === 'dash'));
       m.advanceTo(now, presses);
       this.handle(m.drainEvents());
     }
+    net?.sync.sendState(m, { now: realNow, game: now, paused: this.clock.paused }, []);
+    this.draw(now);
+  }
 
-    this.scene.update(now, m);
+  /** Ospite in rete: stato di chi ospita, più la propria zampata senza aspettare. */
+  private guestFrame(net: GuestPlay, realNow: number, input: FrameInput): void {
+    const m = this.match;
+    net.send(
+      realNow,
+      input.presses.filter((i) => i.action === 'dash'),
+    );
+    const now = net.sync.gameNow(realNow);
+    if (net.sync.restore(m)) {
+      m.advanceTo(
+        now,
+        net.sync.unconfirmed.map((p) => ({ player: net.me, t: Math.min(now, p.t) })),
+      );
+      const own = (e: GraffioEvent) =>
+        e.type === 'cut' && e.result.player === net.me && e.result.whiff !== 'none'
+          ? `cut:${e.t}`
+          : null;
+      this.show(net.merge(m.drainEvents(), own));
+    }
+    this.draw(now);
+  }
+
+  private draw(now: number): void {
+    const { pixel } = this.deps;
+    this.scene.update(now, this.match);
     pixel.render(this.scene.scene, this.scene.camera);
-    this.hud?.update(now, m, this.scene, pixel.layout);
+    this.hud?.update(now, this.match, this.scene, pixel.layout);
   }
 
   private handle(events: readonly GraffioEvent[]): void {
+    const net = this.request.net;
+    if (net?.role === 'host') net.sync.addEvents(events);
+    this.show(events);
+  }
+
+  private show(events: readonly GraffioEvent[]): void {
     for (const e of events) {
       this.scene.onEvent(e);
       this.hud?.onEvent(e, this.match);

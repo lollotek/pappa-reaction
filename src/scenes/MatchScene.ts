@@ -189,9 +189,9 @@ export class MatchScene {
     });
   }
 
-  /** Nuova partita: toglie nuvolette e coriandoli rimasti. */
-  reset(): void {
-    this.useArena(this.forcedMap ?? this.randomMap());
+  /** Nuova partita: toglie nuvolette e coriandoli rimasti. Con `seed` la mappa è la stessa per tutti. */
+  reset(seed?: number): void {
+    this.useArena(this.forcedMap ?? (seed === undefined ? this.randomMap() : seededMap(seed)));
     for (const r of this.runners) r.stinky = false;
     this.fx.clear();
     this.shakes = [];
@@ -578,4 +578,10 @@ export class MatchScene {
     this.camera.lookAt(this.camTarget);
     this.fittedAspect = this.camera.aspect;
   }
+}
+
+/** Mappa ricavata dal seed: in rete tutti i dispositivi scelgono la stessa. */
+function seededMap(seed: number): ArenaMap {
+  const maps = mapsForSeason(currentSeason());
+  return maps[seed % maps.length];
 }

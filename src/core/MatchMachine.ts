@@ -23,6 +23,11 @@ export interface TimedInput {
   action: PlayerAction;
   /** Stesso orologio di `performance.now()` / `KeyboardEvent.timeStamp`. */
   t: number;
+  /**
+   * Partita in rete: quando il coperchio aperto è comparso sullo schermo di chi
+   * ha premuto (`null` = non ancora). Senza, vale lo schermo di questo dispositivo.
+   */
+  shown?: number | null;
 }
 
 export interface MatchConfig {
@@ -34,6 +39,8 @@ export interface MatchConfig {
   circlingMaxMs: number;
   /** Durata della finestra di scatto, dal momento in cui il coperchio è visibile. */
   revealWindowMs: number;
+  /** In rete: attesa in più per chi ha visto il coperchio, o risponde, in ritardo. */
+  lateMs?: number;
   resolveMs: number;
   endMs: number;
   /** Tempi entro questa soglia dal migliore = pareggio. */
@@ -129,7 +136,9 @@ export class MatchMachine {
         return this.phaseStart + this.circlingMs;
       case 'dash':
         // La finestra parte solo quando il coperchio aperto è davvero a schermo.
-        return this.revealShownAt === null ? Infinity : this.revealShownAt + c.revealWindowMs;
+        return this.revealShownAt === null
+          ? Infinity
+          : this.revealShownAt + c.revealWindowMs + (c.lateMs ?? 0);
       case 'resolve':
         return this.phaseStart + c.resolveMs;
       case 'end':
@@ -160,7 +169,7 @@ export class MatchMachine {
     if (this.phase === 'dash' && this.revealShownAt === null) this.revealShownAt = t;
   }
 
-  input(player: number, action: PlayerAction, t: number): void {
+  input(player: number, action: PlayerAction, t: number, shown?: number | null): void {
     if (player < 0 || player >= this.config.playerCount) return;
     this.advanceTo(t);
     const p = this.players[player];
@@ -169,8 +178,9 @@ export class MatchMachine {
 
     if (p.reactionMs !== null || t < p.stunnedUntil) return;
 
-    const lidNotYetVisible =
-      this.phase === 'dash' && (this.revealShownAt === null || t < this.revealShownAt);
+    // Ognuno risponde a quel che vede: il cronometro parte dal suo schermo.
+    const shownAt = shown === undefined ? this.revealShownAt : shown;
+    const lidNotYetVisible = this.phase === 'dash' && (shownAt === null || t < shownAt);
 
     if (this.phase === 'circling' || lidNotYetVisible) {
       p.stunnedUntil = t + this.config.stunMs;
@@ -178,8 +188,9 @@ export class MatchMachine {
       return;
     }
 
-    if (this.phase === 'dash' && this.revealShownAt !== null) {
-      p.reactionMs = t - this.revealShownAt;
+    if (this.phase === 'dash' && shownAt !== null) {
+      if (t - shownAt > this.config.revealWindowMs) return;
+      p.reactionMs = t - shownAt;
       if (this.isPoopRound) {
         p.grabbedPoop = true;
         this.events.push({ type: 'poop', player, t, reactionMs: p.reactionMs });

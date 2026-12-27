@@ -137,8 +137,16 @@ describe('messaggi', () => {
         seq: 1,
         held: NO_HELD,
         presses: [{ id: 1, action: 'x' as 'dash', t: 0 }],
+        seen: 0,
       }),
-      pack({ k: 'in', match: 1, seq: 1, held: { x: NaN, y: 0, strip: null }, presses: [] }),
+      pack({
+        k: 'in',
+        match: 1,
+        seq: 1,
+        held: { x: NaN, y: 0, strip: null },
+        presses: [],
+        seen: 0,
+      }),
     ];
     for (const text of bad) expect(readClient(text)).toBeNull();
     for (const text of bad) expect(readHost(text)).toBeNull();
@@ -146,7 +154,7 @@ describe('messaggi', () => {
 
   it('limita i comandi tenuti', () => {
     const m = readClient(
-      pack({ k: 'in', match: 1, seq: 1, held: { x: 9, y: -9, strip: 3 }, presses: [] }),
+      pack({ k: 'in', match: 1, seq: 1, held: { x: 9, y: -9, strip: 3 }, presses: [], seen: 0 }),
     );
     expect(m).toMatchObject({ held: { x: 1, y: -1, strip: 1 } });
   });
@@ -191,7 +199,7 @@ function play(c: Conditions, seconds: number, seed = 1) {
     hostMatch.advanceTo(now, (p) => held[p], presses);
     const events = hostMatch.drainEvents();
     hostEvents.push(...events);
-    host.sendEvents(events);
+    host.addEvents(events);
     host.sendState(hostMatch, { now, game: now, paused: false }, held);
     // Gli altri.
     for (const g of guests) {
@@ -264,7 +272,14 @@ describe('partita in rete', () => {
     const host = new HostSync();
     host.addGuest(2, { send: () => {} });
     host.begin(1);
-    const msg = { k: 'in', match: 1, seq: 3, held: { x: 1, y: 0, strip: null }, presses: [] };
+    const msg = {
+      k: 'in',
+      match: 1,
+      seq: 3,
+      held: { x: 1, y: 0, strip: null },
+      presses: [],
+      seen: 0,
+    };
     host.receive(2, JSON.stringify(msg), 100);
     host.receive(2, JSON.stringify({ ...msg, seq: 2, held: NO_HELD }), 110);
     expect(host.held(2, 200).x).toBe(1);
@@ -276,15 +291,25 @@ describe('partita in rete', () => {
     host.addGuest(1, { send: () => {} });
     host.begin(1);
     const press = (match: number, id: number, t: number) =>
-      pack({ k: 'in', match, seq: 1, held: NO_HELD, presses: [{ id, action: 'dash', t }] });
+      pack({
+        k: 'in',
+        match,
+        seq: 1,
+        held: NO_HELD,
+        presses: [{ id, action: 'dash', t }],
+        seen: 0,
+      });
     host.receive(1, press(1, 1, 50), 60);
     host.begin(2);
     host.receive(1, press(1, 2, 70), 80);
     expect(host.drain(100)).toEqual([]);
     host.receive(1, press(2, 1, 90), 100);
     // L'istante non può essere nel futuro né troppo indietro.
-    expect(host.drain(80)).toEqual([{ player: 1, action: 'dash', t: 80 }]);
-    host.receive(1, press(2, 2, -9999), 1000);
+    expect(host.drain(80)).toEqual([]); // orologio un po' avanti: si aspetta quell'istante
+    expect(host.drain(95)).toEqual([{ player: 1, action: 'dash', t: 90 }]);
+    host.receive(1, press(2, 2, 9999), 100);
+    expect(host.drain(100)[0].t).toBe(100);
+    host.receive(1, press(2, 3, -9999), 1000);
     expect(host.drain(1000)[0].t).toBe(500);
   });
 
@@ -293,7 +318,19 @@ describe('partita in rete', () => {
     sync.begin(1);
     expect(sync.ready).toBe(false);
     const state = (seq: number, host: number, game: number, paused: boolean) =>
-      pack({ k: 'st', match: 1, seq, host, game, paused, ack: 0, held: [], state: {} });
+      pack({
+        k: 'st',
+        match: 1,
+        seq,
+        host,
+        game,
+        paused,
+        ack: 0,
+        held: [],
+        state: {},
+        first: 1,
+        events: [],
+      });
     sync.receive(pack({ k: 'pong', at: 0, host: 1005 }), 10);
     sync.receive(state(1, 1010, 500, false), 10);
     expect(sync.ready).toBe(true);

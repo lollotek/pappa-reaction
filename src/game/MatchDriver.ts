@@ -28,7 +28,7 @@ export class MatchDriver {
       ...this.cpus.flatMap((c) => c.drainDue(now)),
     ].sort((a, b) => a.t - b.t);
 
-    for (const input of inputs) this.machine.input(input.player, input.action, input.t);
+    for (const input of inputs) this.machine.input(input.player, input.action, input.t, input.shown);
     this.machine.advanceTo(now);
 
     const events = this.machine.drainEvents();

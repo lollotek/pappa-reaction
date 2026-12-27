@@ -28,6 +28,7 @@ export function pappaGame(scene: MatchScene): GameDef<MatchSession> {
           showHud: req.showHud,
           touch: req.touch,
           seed: req.seed,
+          net: req.net,
         },
         realNow,
       );

@@ -4,7 +4,10 @@ import { keyLabel } from '../config/keyLabel';
 import type { KeyPair } from '../config/settings';
 import type { MatchMachine, RoundEvent, RoundResult } from '../core/MatchMachine';
 import type { MatchScene } from '../scenes/MatchScene';
+import type { NetInfo } from '../net/NetPlay';
 import { renderAudioButton } from '../ui/audioButton';
+import { finalActionsHtml } from '../ui/finalActions';
+import { showPlayerName } from '../ui/playerName';
 import type { PixelLayout } from './pixelLayout';
 
 const CONTENT_NAMES: Record<string, string> = {
@@ -52,6 +55,7 @@ export class Hud {
     cpuLabels: readonly (string | null)[] = [],
     keys: readonly KeyPair[] = slots.map((s) => s.keys),
     touch = false,
+    private readonly net?: NetInfo,
   ) {
     this.root = document.createElement('div');
     this.root.className = 'hud';
@@ -60,6 +64,7 @@ export class Hud {
     const humans = slots.flatMap((_, i) => (cpuLabels[i] ? [] : [i]));
     this.introTags = slots.map((slot, i) => {
       if (cpuLabels[i]) return null;
+      if (net) return i === net.me ? `TU · ${slot.name}` : (net.names[i] ?? slot.name);
       if (touch && humans.length >= 2) return `${slot.name} · ${humans[0] === i ? 'SX' : 'DX'}`;
       return humans.length === 1 ? `TU · ${slot.name}` : `P${i + 1} · ${slot.name}`;
     });
@@ -81,6 +86,8 @@ export class Hud {
             : `<span class="kbd-only">scatto <kbd>${keyLabel(keys[i].dash)}</kbd>
                finta <kbd>${keyLabel(keys[i].fake)}</kbd></span>`
         }</span>`;
+      if (net && !isCpu && i !== net.me)
+        showPlayerName(panel.querySelector('.hud-key')!, net.names[i]);
       this.root.appendChild(panel);
       this.scores.push(panel.querySelector('.hud-score')!);
 
@@ -215,10 +222,7 @@ export class Hud {
     this.finalPanel.innerHTML = `
       <h2>${this.slots[standings[0]].name} vince la pappa!</h2>
       <ol>${rows}</ol>
-      <div class="hud-final-actions">
-        <button type="button" data-final="rematch">Rivincita <kbd class="kbd-only">INVIO</kbd></button>
-        <button type="button" data-final="menu">Menu <kbd class="kbd-only">ESC</kbd></button>
-      </div>`;
+      ${finalActionsHtml(this.net?.role)}`;
     this.finalPanel.hidden = false;
   }
 

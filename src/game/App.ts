@@ -27,6 +27,8 @@ import {
   touchLayout,
   type Insets,
 } from '../input/touchLayout';
+import type { NetBridge } from '../net/bridge';
+import { GuestPlay, HostPlay, type NetPlay } from '../net/NetPlay';
 import { BackButton } from '../platform/BackButton';
 import { Device, installMode } from '../platform/Device';
 import { MobileShell } from '../platform/MobileShell';
@@ -91,7 +93,14 @@ export interface AppDeps<S extends GameSession> {
   settings: Settings;
   /** Indirizzo dell'hub di Priamo Stadium ("Torna all'hub"). */
   hubUrl: string;
+  /** Gioco aperto da una stanza in Wi-Fi: niente menu, si gioca con gli altri dispositivi. */
+  net?: NetBridge | null;
 }
+
+/** Chi ospita parte comunque dopo questo tempo, se qualcuno non ha aperto il gioco. */
+const NET_WAIT_MS = 15_000;
+/** Ospite: senza notizie da chi ospita per questo tempo, lo si dice. */
+const NET_SILENT_MS = 1000;
 
 /**
  * Flusso comune dei minigiochi: titolo e menu (con una partita dimostrativa tra
@@ -130,6 +139,11 @@ export class App<S extends GameSession = GameSession> {
   private touchUiKey = '';
   /** L'audio era già sbloccato prima di questo tocco (vedi indicatore audio). */
   private audioWasUnlocked = false;
+  /** Partita in rete in corso. */
+  private net: NetPlay | null = null;
+  /** Chi ospita aspetta gli altri fino a questo istante, a partita ferma. */
+  private netWaitUntil: number | null = null;
+  private readonly netNote = document.createElement('div');
 
   constructor(private readonly deps: AppDeps<S>) {
     this.settings = deps.settings;
@@ -180,6 +194,7 @@ export class App<S extends GameSession = GameSession> {
     // Pausa automatica: con la finestra in secondo piano il browser smette di
     // disegnare ma il tempo reale scorre, e al ritorno i round sarebbero passati.
     const autoPause = () => {
+      if (this.net?.role === 'guest') return; // la partita è di chi ospita
       if (this.mode === 'match' && this.session && !this.session.finished) this.pause();
     };
     window.addEventListener('blur', autoPause);
@@ -193,8 +208,21 @@ export class App<S extends GameSession = GameSession> {
     return this.session ?? this.demo;
   }
 
-  /** Avvio normale: titolo con demo sullo sfondo. */
+  /** Avvio normale: titolo con demo sullo sfondo; da una stanza in Wi-Fi, subito la partita. */
   start(): void {
+    const bridge = this.deps.net;
+    if (bridge) {
+      this.netNote.className = 'net-note';
+      this.netNote.hidden = true;
+      this.deps.container.appendChild(this.netNote);
+      bridge.listen({
+        message: (player, text) => this.net?.receive(player, text, performance.now()),
+        start: () => this.startNet(bridge),
+        gone: (player) => this.net?.gone(player),
+      });
+      this.startNet(bridge);
+      return;
+    }
     this.showTitle();
   }
 
@@ -211,6 +239,7 @@ export class App<S extends GameSession = GameSession> {
     if (this.portrait?.matches) this.autoPauseTouch();
     this.updateTouchUi(realNow);
     this.shell.update();
+    this.updateNet(realNow);
     if (this.session) {
       this.session.frame(realNow, this.mode === 'match' ? input : EMPTY);
       return;
@@ -232,8 +261,10 @@ export class App<S extends GameSession = GameSession> {
    * al k-esimo gatto umano della partita.
    */
   private frameInput(pad: PadFrame): FrameInput {
-    const presses = this.input.drain();
-    const humans = (this.session?.players ?? []).flatMap((c, i) => (c === 'human' ? [i] : []));
+    const net = this.net;
+    // In rete qui gioca uno solo: i tasti di qualunque gatto comandano il suo.
+    const presses = this.input.drain().map((p) => (net ? { ...p, player: net.me } : p));
+    const humans = this.localHumans();
     const fromPads = Gamepads.toInputs(pad, humans);
     const clamp = (v: number) => Math.max(-1, Math.min(1, v));
     const axes = this.deps.slots.map((_, p): Axis => {
@@ -248,6 +279,12 @@ export class App<S extends GameSession = GameSession> {
       axes,
       strips: this.deps.slots.map((_, p) => this.touchButtons.stripValue(p)),
     };
+  }
+
+  /** Gatti comandati da questo dispositivo. */
+  private localHumans(): number[] {
+    if (this.net) return [this.net.me];
+    return (this.session?.players ?? []).flatMap((c, i) => (c === 'human' ? [i] : []));
   }
 
   /** Controller nei menu: frecce, A conferma, B indietro, START pausa/riprendi. */
@@ -273,7 +310,7 @@ export class App<S extends GameSession = GameSession> {
     }
     if (this.mode === 'match' && this.session) {
       if (this.session.finished) {
-        if (pad.menu.includes('enter') || pad.start) this.session.restart(performance.now());
+        if (pad.menu.includes('enter') || pad.start) this.rematch(performance.now());
         else if (pad.menu.includes('back')) this.quitToTitle();
       } else if (pad.start) {
         this.pause();
@@ -311,7 +348,7 @@ export class App<S extends GameSession = GameSession> {
     if (this.mode === 'match' && this.session) {
       if (e.code === 'KeyM' && !e.repeat) return this.deps.audio.toggleMute();
       if (this.session.finished) {
-        if (e.code === 'Enter') this.session.restart(e.timeStamp);
+        if (e.code === 'Enter') this.rematch(e.timeStamp);
         else if (e.code === 'Escape') this.quitToTitle();
         return;
       }
@@ -354,8 +391,55 @@ export class App<S extends GameSession = GameSession> {
     this.refreshAudio();
   }
 
+  private rematch(realNow: number): void {
+    if (!this.net) this.session?.restart(realNow);
+    else if (this.net.role === 'host') this.deps.net?.rematch();
+  }
+
+  /** Partita (o rivincita) decisa nella stanza: stesse regole e stesso seed per tutti. */
+  private startNet(bridge: NetBridge): void {
+    const { setup, role } = bridge;
+    this.session?.dispose();
+    this.session = null;
+    this.deps.audio.resume();
+    this.net = role === 'host' ? new HostPlay(bridge) : new GuestPlay(bridge);
+    const { difficulty, roundCount, trickyReferee } = setup.options;
+    this.startMatch({
+      players: setup.players,
+      difficulty,
+      settings: { ...this.settings, roundCount, trickyReferee },
+      seed: setup.seed,
+      net: this.net,
+    });
+    const now = performance.now();
+    if (role === 'host') {
+      this.session!.pause(now);
+      this.netWaitUntil = now + NET_WAIT_MS;
+    }
+  }
+
+  /** Attese della partita in rete: chi sta caricando, chi ospita in pausa o sparito. */
+  private updateNet(realNow: number): void {
+    const net = this.net;
+    if (!net || !this.session) return;
+    let note = '';
+    if (net.role === 'host') {
+      if (this.netWaitUntil !== null && this.mode === 'match') {
+        if (net.everyoneIn || realNow > this.netWaitUntil) {
+          this.netWaitUntil = null;
+          this.session.resume(realNow);
+        } else note = 'Aspetto gli altri giocatori…';
+      }
+    } else if (!net.sync.ready || net.sync.paused || net.sync.staleness(realNow) > NET_SILENT_MS) {
+      note = 'Aspetto chi ospita…';
+    }
+    if (this.netNote.textContent !== note) this.netNote.textContent = note;
+    this.netNote.hidden = note === '' || this.mode !== 'match';
+  }
+
   private pause(): void {
     if (!this.session) return;
+    if (this.net) return this.pauseNet(this.net);
     this.session.pause(performance.now());
     this.deps.audio.suspend();
     this.mode = 'paused';
@@ -388,11 +472,57 @@ export class App<S extends GameSession = GameSession> {
     );
   }
 
+  /** Chi ospita ferma tutti; un ospite apre solo il menu, la partita va avanti. */
+  private pauseNet(net: NetPlay): void {
+    const hosting = net.role === 'host';
+    if (hosting) {
+      this.session!.pause(performance.now());
+      this.deps.audio.suspend();
+      // Se la pagina sta andando in secondo piano non ci saranno altri fotogrammi.
+      this.session!.frame(performance.now(), EMPTY);
+    }
+    this.mode = 'paused';
+    const items: MenuItem[] = [
+      {
+        kind: 'action',
+        label: hosting ? 'Riprendi' : 'Continua',
+        onSelect: () => this.resume(),
+        accent: true,
+      },
+      {
+        kind: 'choice',
+        label: 'Audio',
+        options: ['sì', 'no'],
+        get: () => (this.deps.audio.muted ? 1 : 0),
+        set: () => this.deps.audio.toggleMute(),
+      },
+    ];
+    if (hosting)
+      items.push({
+        kind: 'action',
+        label: 'Ricomincia la partita',
+        onSelect: () => this.deps.net?.rematch(),
+      });
+    items.push({
+      kind: 'action',
+      label: hosting ? 'Torna alla stanza' : 'Esci dalla partita',
+      onSelect: () => this.quitToTitle(),
+    });
+    this.openMenu(
+      new MenuModel(hosting ? 'Pausa per tutti' : 'La partita continua', items, () =>
+        this.resume(),
+      ),
+      '',
+      'menu-pause',
+    );
+  }
+
   private resume(): void {
     if (!this.session) return;
     this.enterFullscreenIfWanted();
     this.closeMenus();
-    this.session.resume(performance.now());
+    // Gli altri stanno ancora caricando: riparte `updateNet`.
+    if (this.netWaitUntil === null) this.session.resume(performance.now());
     this.deps.audio.resume();
     this.input.clear(); // niente scatti "rimasti in coda" dalla pausa
     this.mode = 'match';
@@ -400,6 +530,11 @@ export class App<S extends GameSession = GameSession> {
 
   private quitToTitle(): void {
     this.deps.audio.resume();
+    if (this.net) {
+      // Nella stanza ci riporta l'hub, che chiude questa pagina.
+      this.deps.net?.quit();
+      return;
+    }
     this.session?.dispose();
     this.session = null;
     this.showTitle();
@@ -825,7 +960,7 @@ export class App<S extends GameSession = GameSession> {
       const target = e.target as HTMLElement;
       const final = target.closest<HTMLElement>('[data-final]')?.dataset.final;
       if (final && this.mode === 'match' && this.session?.finished) {
-        if (final === 'rematch') this.session.restart(performance.now());
+        if (final === 'rematch') this.rematch(performance.now());
         else this.quitToTitle();
         return;
       }
@@ -864,6 +999,7 @@ export class App<S extends GameSession = GameSession> {
 
   /** Pausa per motivi del dispositivo (verticale, schermo intero chiuso). */
   private autoPauseTouch(): void {
+    if (this.net?.role === 'guest') return;
     if (this.touchMode && this.mode === 'match' && this.session && !this.session.finished) {
       this.pause();
     }
@@ -875,7 +1011,7 @@ export class App<S extends GameSession = GameSession> {
     const playing =
       this.touchMode && this.mode === 'match' && session !== null && !session.finished;
     const testing = this.mode === 'keytest' && this.buttonTest.visible;
-    const humans = testing ? [0, 1] : playing ? touchHumans(session.players) : [];
+    const humans = testing ? [0, 1] : playing ? this.touchPlayers(session) : [];
     const w = this.deps.container.clientWidth;
     const h = this.deps.container.clientHeight;
     const key = `${playing}|${testing}|${humans.join(',')}|${w}x${h}`;
@@ -896,6 +1032,10 @@ export class App<S extends GameSession = GameSession> {
       // Pulsanti spenti da storditi e in panchina.
       for (const p of humans) this.touchButtons.setEnabled(p, session.controlsEnabled(p, realNow));
     }
+  }
+
+  private touchPlayers(session: S): number[] {
+    return this.net ? [this.net.me] : touchHumans(session.players);
   }
 
   /** Indietro (Android o browser): true se gestito dal gioco. */

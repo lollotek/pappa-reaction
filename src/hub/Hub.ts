@@ -13,6 +13,7 @@ import type { GameId } from '../games/registry';
 import type { PixelRenderer } from '../render/PixelRenderer';
 import { onTap } from '../ui/tap';
 import { HubScene } from './HubScene';
+import { NET_PARAM, type BridgeWindow, type NetBridge } from '../net/bridge';
 import type { LobbyPanel } from './LobbyPanel';
 
 /** Tempo dell'animazione di apertura prima di passare alla pagina del gioco. */
@@ -126,13 +127,19 @@ export class Hub {
     });
     window.addEventListener('popstate', (e) => {
       // Indietro con la lobby aperta: prima si esce dalla stanza, poi dalla lobby.
-      if (this.lobby) {
+      const landed = (e.state as { priamoLobby?: boolean } | null)?.priamoLobby === true;
+      if (this.lobby && !this.frame) {
+        // Tornati sulla voce della lobby perché si è chiusa una partita: si resta lì.
+        if (landed) return;
         if (this.lobby.back()) history.pushState({ priamoLobby: true }, '', location.href);
         else this.disposeLobby();
         return;
       }
       const id = (e.state as { priamoGame?: GameId } | null)?.priamoGame;
-      if (this.frame && !id) this.closeGame(0, true);
+      if (this.frame && !id) {
+        this.closeGame(0, true);
+        this.lobby?.quitMatch();
+      }
       // Tornati sulla voce base del gioco: l'Indietro è del gioco.
       else if (this.frame) this.frame.contentWindow?.postMessage({ priamo: 'back' }, location.origin);
       else if (id) {
@@ -230,6 +237,8 @@ export class Hub {
         },
         sound: (kind) => this.audio.sfx(kind),
         keepAwake: (on) => this.device.keepAwake(on),
+        // Dopo: può chiederlo il gioco stesso, che sta nell'iframe da togliere.
+        onMatch: (bridge) => window.setTimeout(() => this.playNet(bridge)),
       });
     } catch {
       this.message = 'Non riesco ad aprire il gioco in Wi-Fi: riprova.';
@@ -237,6 +246,15 @@ export class Hub {
     } finally {
       this.openingLobby = false;
     }
+  }
+
+  /** Apre la partita in rete della stanza, o la chiude (`null`). */
+  private playNet(bridge: NetBridge | null): void {
+    (window as unknown as BridgeWindow).priamoNet = bridge;
+    if (this.frame) this.closeGame(history.state?.armed ? 1 : 0);
+    if (!bridge || !this.lobby) return;
+    this.opening = true;
+    this.launch(bridge.setup.game, true, true);
   }
 
   private disposeLobby(): void {
@@ -293,8 +311,8 @@ export class Hub {
    * funziona) ma il gioco sta in un iframe sopra l'hub. Così lo schermo intero
    * e la rotazione bloccata restano; chi non lo permette ricarica la pagina.
    */
-  private launch(id: GameId, push = true): void {
-    const url = gamePath(this.base, id) + seasonQuery();
+  private launch(id: GameId, push = true, net = false): void {
+    const url = gamePath(this.base, id) + gameQuery(net);
     if (!window.history?.pushState) {
       openGame(url);
       return;
@@ -355,8 +373,12 @@ function el(tag: string, className: string, html = ''): HTMLElement {
   return e;
 }
 
-/** `?natale=…` dell'hub passa anche al gioco, così il tema forzato resta lo stesso. */
-function seasonQuery(): string {
+/** `?natale=…` dell'hub passa anche al gioco, così il tema forzato resta lo stesso; `?rete` se si gioca in rete. */
+function gameQuery(net: boolean): string {
   const value = new URLSearchParams(location.search).get(SEASON_PARAM);
-  return value === null ? '' : `?${SEASON_PARAM}=${encodeURIComponent(value)}`;
+  const params = new URLSearchParams();
+  if (value !== null) params.set(SEASON_PARAM, value);
+  if (net) params.set(NET_PARAM, '1');
+  const text = params.toString();
+  return text && `?${text}`;
 }

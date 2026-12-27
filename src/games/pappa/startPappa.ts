@@ -4,6 +4,7 @@ import { parseMatchSetup } from '../../config/matchSetup';
 import { loadSettings, type KeyValueStore } from '../../config/settings';
 import { App } from '../../game/App';
 import { Keyboard } from '../../input/Keyboard';
+import { findBridge } from '../../net/bridge';
 import type { PixelRenderer } from '../../render/PixelRenderer';
 import { ARENA_MAPS, type ArenaMap } from '../../render/Arena';
 import { MatchScene } from '../../scenes/MatchScene';
@@ -40,6 +41,7 @@ export function startPappa({ root, pixel, params, store, hubUrl, debug }: PappaB
     store,
     settings,
     hubUrl,
+    net: findBridge(params),
   });
 
   // Parametri di sviluppo (?cpu=2,3,4&diff=normale&seed=123): si salta il menu.

@@ -184,6 +184,45 @@ describe('stanza in Wi-Fi', () => {
     expect(net.queue.at(-1)).toMatchObject({ to: 'b', text: '{"k":"no","why":"version"}' });
   });
 
+  it('chi ospita avvia, rigioca e chiude; un ospite non può', () => {
+    const net = lan('a', 'b', 'c');
+    const [a, b, c] = [net.get('a'), net.get('b'), net.get('c')];
+    a.host('Anna', 'graffio');
+    net.flush();
+    b.join('a', 'Bruno');
+    net.flush();
+    a.accept('b');
+    net.flush();
+    const options = { difficulty: 'normale', roundCount: 3, trickyReferee: false } as const;
+    b.start(options);
+    net.flush();
+    expect(a.match).toBeNull();
+    a.start(options);
+    net.flush();
+    expect(b.match).toEqual(a.match);
+    expect(a.match?.players).toEqual(['human', 'human', 'cpu', 'cpu']);
+    expect(b.matchIds).toEqual(['a', 'b', null, null]);
+    // Un altro dispositivo non può avviare né chiudere.
+    b.receive('c', JSON.stringify({ k: 'end' }));
+    expect(b.match).not.toBeNull();
+    // Chi entra adesso aspetta la prossima.
+    c.join('a', 'Carla');
+    net.flush();
+    a.accept('c');
+    net.flush();
+    expect(c.room?.playing).toBe(true);
+    expect(c.match).toBeNull();
+    const first = a.match!.match;
+    a.start(options);
+    net.flush();
+    expect(c.match?.match).toBe(first + 1);
+    expect(b.match).toEqual(c.match);
+    a.endMatch();
+    net.flush();
+    expect([a.match, b.match, c.match]).toEqual([null, null, null]);
+    expect(b.room?.playing).toBe(false);
+  });
+
   it('ripulisce i nomi', () => {
     expect(cleanName('  Gatto\u0000\n Matto  ')).toBe('Gatto Matto');
     expect(cleanName('')).toBe('Giocatore');

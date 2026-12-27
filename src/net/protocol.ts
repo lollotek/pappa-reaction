@@ -7,12 +7,12 @@ import { decode, encode, type Snapshot } from './snapshot';
  */
 
 /** Da alzare quando cambiano i messaggi: versioni diverse non giocano insieme. */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 /**
  * Un collegamento con un altro dispositivo.
  * - `fast`: senza ritrasmissione né ordine (comandi, stato: conta l'ultimo)
- * - `safe`: tutto arriva e in ordine (eventi)
+ * - `safe`: tutto arriva e in ordine (stanza, avvio della partita)
  */
 export interface Link {
   send(channel: Channel, data: string): void;
@@ -33,11 +33,21 @@ export interface NetPress {
   action: PlayerAction;
   /** Tempo di gioco. */
   t: number;
+  /** Vedi `TimedInput.shown`: assente nei giochi che non lo usano. */
+  shown?: number | null;
 }
 
 export type ClientMessage =
   | { k: 'ping'; at: number }
-  | { k: 'in'; match: number; seq: number; held: Held; presses: NetPress[] };
+  | {
+      k: 'in';
+      match: number;
+      seq: number;
+      held: Held;
+      presses: NetPress[];
+      /** Ultimo evento ricevuto. */
+      seen: number;
+    };
 
 export interface StateMessage {
   k: 'st';
@@ -53,12 +63,16 @@ export interface StateMessage {
   /** Comandi in uso per ogni gatto, CPU comprese: servono a prevedere il movimento. */
   held: Held[];
   state: Snapshot;
+  /**
+   * Eventi (suoni, animazioni) non ancora confermati da chi legge, numerati da
+   * `first`. Ripetuti in ogni stato: un pacchetto perso costa un fotogramma,
+   * non l'attesa di una ritrasmissione.
+   */
+  first: number;
+  events: unknown[];
 }
 
-export type HostMessage =
-  | { k: 'pong'; at: number; host: number }
-  | StateMessage
-  | { k: 'ev'; match: number; events: unknown[] };
+export type HostMessage = { k: 'pong'; at: number; host: number } | StateMessage;
 
 export const pack = (m: ClientMessage | HostMessage): string => encode(m);
 
@@ -89,7 +103,9 @@ function readHeld(v: unknown): Held | null {
 function readPress(v: unknown): NetPress | null {
   if (!isObject(v) || !isNumber(v.id) || !isNumber(v.t)) return null;
   if (v.action !== 'dash' && v.action !== 'fake') return null;
-  return { id: v.id, action: v.action, t: v.t };
+  const press: NetPress = { id: v.id, action: v.action, t: v.t };
+  if (v.shown === null || isNumber(v.shown)) press.shown = v.shown;
+  return press;
 }
 
 /** Messaggio di un ospite, controllato; `null` se non valido. */
@@ -99,10 +115,17 @@ export function readClient(text: string): ClientMessage | null {
   if (m?.k !== 'in' || !isNumber(m.match) || !isNumber(m.seq) || !Array.isArray(m.presses))
     return null;
   const held = readHeld(m.held);
-  if (!held || m.presses.length > MAX_PRESSES) return null;
+  if (!held || !isNumber(m.seen) || m.presses.length > MAX_PRESSES) return null;
   const presses = m.presses.map(readPress);
   if (presses.includes(null)) return null;
-  return { k: 'in', match: m.match, seq: m.seq, held, presses: presses as NetPress[] };
+  return {
+    k: 'in',
+    match: m.match,
+    seq: m.seq,
+    held,
+    presses: presses as NetPress[],
+    seen: m.seen,
+  };
 }
 
 /** Messaggio di chi ospita, controllato; `null` se non valido. */
@@ -110,11 +133,10 @@ export function readHost(text: string): HostMessage | null {
   const m = parse(text);
   if (m?.k === 'pong' && isNumber(m.at) && isNumber(m.host))
     return { k: 'pong', at: m.at, host: m.host };
-  if (m?.k === 'ev' && isNumber(m.match) && Array.isArray(m.events))
-    return { k: 'ev', match: m.match, events: m.events };
   if (m?.k !== 'st' || !isNumber(m.match) || !isNumber(m.seq)) return null;
   if (!isNumber(m.host) || !isNumber(m.game) || !isNumber(m.ack)) return null;
   if (!Array.isArray(m.held) || !isObject(m.state)) return null;
+  if (!isNumber(m.first) || !Array.isArray(m.events)) return null;
   const held = m.held.map(readHeld);
   if (held.includes(null)) return null;
   return {
@@ -127,5 +149,7 @@ export function readHost(text: string): HostMessage | null {
     ack: m.ack,
     held: held as Held[],
     state: m.state,
+    first: m.first,
+    events: m.events,
   };
 }

@@ -4,6 +4,7 @@ import type { Controller, KeyAction, KeyPair, Settings } from '../config/setting
 import type { Difficulty } from '../config/tuning';
 import type { GameId } from '../games/registry';
 import type { FrameInput } from '../input/InputSource';
+import type { NetPlay } from '../net/NetPlay';
 import type { PixelRenderer } from '../render/PixelRenderer';
 import type { MenuItem } from '../ui/MenuModel';
 
@@ -52,6 +53,8 @@ export interface SessionRequest {
   /** Partita con i comandi touch (dispositivo appoggiato): i giochi possono sistemare i lati di conseguenza. */
   touch?: boolean;
   seed?: number;
+  /** Partita in rete: un solo giocatore su questo dispositivo. */
+  net?: NetPlay;
 }
 
 /** Accesso alle impostazioni per le voci di menu dei giochi. */
